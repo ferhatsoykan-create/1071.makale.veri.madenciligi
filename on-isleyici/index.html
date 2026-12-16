@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YB PDF / TXT Ön İşleyici</title>
+<script src="lib/pdfjs/pdf.min.js"></script>
+<style>
+:root{--pri:#0b5cad;--bd:#d6dde6;--bg:#f3f6fa;--mut:#64748b}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,Arial;background:var(--bg);color:#0f172a}
+header{background:linear-gradient(90deg,#0b5cad,#0e7490);color:#fff;padding:12px 18px;display:flex;align-items:center;gap:12px}
+header h1{font-size:18px;margin:0}header .sp{flex:1}main{max-width:1180px;margin:14px auto;padding:0 12px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:14px;color:var(--pri);display:flex;align-items:center;gap:8px}
+.btn{border:1px solid var(--pri);background:var(--pri);color:#fff;border-radius:8px;padding:7px 14px;font:inherit;cursor:pointer}.btn.g{background:#fff;color:var(--pri)}.btn.r{background:#b42318;border-color:#b42318}.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.muted{color:var(--mut)}.sm{font-size:12.5px}
+.kpi{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:10px}.kpi div{background:#f8fafc;border:1px solid var(--bd);border-radius:9px;padding:8px}.kpi span{display:block;font-size:11px;color:var(--mut);text-transform:uppercase}.kpi b{font-size:20px}
+.bar{height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--pri);width:0}
+table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1px solid #eef2f6;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f1f5f9;position:sticky;top:0}
+.scr{max-height:360px;overflow:auto}.ok{color:#067647;font-weight:600}.wa{color:#a15c07;font-weight:600}.er{color:#b42318;font-weight:600}
+.eng{font-size:12.5px;padding:3px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+select,input{font:inherit;padding:4px 6px;border:1px solid var(--bd);border-radius:6px}
+</style></head><body>
+<header><h1>⚙ YB PDF / TXT Ön İşleyici</h1><span class="sm">PDF ve TXT dosyalarını HERKÜL için hazır veriye (JSON) dönüştürür</span><span class="sp"></span><span class="sm" id="hw"></span></header>
+<main>
+<div class="card" id="hzc" style="border:2px solid #0e7490"><h3>⚡ HERKÜL JSON aktarımı</h3>
+ <div style="background:#ecfeff;border:1px solid #a5f3fc;border-radius:10px;padding:10px 12px">
+  <div style="font-weight:600;margin-bottom:6px">📂 Klasör modu — havuzu tara, JSON klasöründekilerle birleştir, son hâli kaydet</div>
+  <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center">
+   <button class="btn" id="hfp">📁 PDF havuzu</button><span id="hfpn" class="muted">seçilmedi</span>
+   <button class="btn" id="hfo" style="background:#0e7490;border-color:#0e7490">🗂 JSON klasörü</button><span id="hfon" class="muted">seçilmedi</span></div>
+  <div class="row" style="margin-top:8px"><button class="btn" id="hfgo" style="font-weight:600">▶ Tara ve birleştir</button>
+   <label class="sm" title="Bekleme süresini beklemeden okunamayanların hepsini şimdi yeniden dener"><input type="checkbox" id="hfre"> Okunamayanları hemen yeniden dene</label>
+   <label class="sm" title="Program açıkken her 30 dk'da yeni / değişmiş PDF'ler alınır; her gün o günün tarihli JSON'u üretilir"><input type="checkbox" id="hfauto"> Otomatik: açık kaldıkça her 30 dk'da çalış</label></div>
+  <div class="sm muted" style="margin-top:4px">Sonuç: JSON klasörü › <b>herkul_veri_YYYY-AA-GG.json</b> (her gün yeni tarihli dosya; içinde son güncelleme tarih-saati). Taranmış PDF'lerde gerekirse OCR yapılır. Okunamayan PDF'ler sonraki çalışmalarda (1 sa arayla, en çok 5 kez) kendiliğinden yeniden denenir. Klasördeki eski JSON'lar okunur, birleştirilir (aynı kaynak için en yeni kayıt kalır), sonra <b>_birlestirildi</b> alt klasörüne taşınır — silinmez. Yalnız yeni / değişmiş PDF'ler okunur.</div>
+ </div>
+ <div style="margin-top:10px;font-weight:600">⚡ Hızlı mod — sürükle-bırak</div>
+ <div id="hzdrop" style="border:2px dashed #0e7490;border-radius:12px;padding:16px;text-align:center;background:#f0fdfa;cursor:pointer;margin-top:4px">
+  <div><b>PDF / TXT dosyalarını, klasörü ya da birleştirilecek JSON'ları buraya sürükleyin</b></div>
+  <div class="sm muted" style="margin-top:4px">ya da tıklayın · sonuç tek .json olarak iner · kaynak dosyalara dokunulmaz</div>
+ </div>
+ <div class="row" style="margin-top:10px"><button class="btn g" id="hzf">📄 Dosya seç</button><button class="btn g" id="hzd">📁 Klasör seç</button>
+  <button class="btn r" id="hzstop" style="display:none">⏹ Durdur ve kaydet</button><label class="sm"><input type="checkbox" id="hzocr" checked> Taranmış sayfalarda OCR</label>
+  <span class="sp" style="flex:1"></span><a id="hzdl" class="btn g" style="display:none;text-decoration:none">⬇ JSON'u yeniden indir</a></div>
+ <input type="file" id="hzfi" multiple accept=".pdf,.txt,application/pdf,text/plain" hidden><input type="file" id="hzdi" webkitdirectory multiple hidden>
+ <div class="bar"><i id="hzpb"></i></div><div id="hzst" class="sm">Hazır. HERKÜL'de <b>İçe Aktar</b>'a JSON'u sürükleyin (ya da sayfanın herhangi bir yerine bırakın) — PDF yeniden okunmaz.</div>
+ <div id="hzsk" class="sm" style="margin-top:6px"></div>
+</div>
+<div class="card"><h3>1) Klasörler</h3>
+ <div class="row"><button class="btn" id="pick">📁 Havuz klasörünü seç</button><span id="fname" class="muted">Seçilmedi</span><span class="sp" style="flex:1"></span><button class="btn g" id="perm" style="display:none">🔓 Erişimi yenile</button></div>
+ <div class="row" style="margin-top:8px"><button class="btn" id="pickk" style="background:#0e7490;border-color:#0e7490">🗄 Arşiv kayıt klasörünü seç</button><span id="kname" class="muted">Seçilmedi</span></div>
+ <div id="bag" class="sm" style="margin-top:8px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:9px;padding:8px 10px"></div>
+ <div class="sm muted" style="margin-top:6px"><b>Nereden → nereye:</b> Havuz klasöründeki (alt klasörler dahil) tüm <b>.pdf</b> ve <b>.txt</b> dosyaları okunur — kaynak dosyalara dokunulmaz. Hazır veriler <b>arşiv kayıt klasörü › YB_Otomasyon_Kayit › _hazir</b> içine yazılır; YB Hasta Otomasyon aynı arşiv klasörünü kullandığı için havuzu tararken bunları alır ve PDF'leri yeniden okumaz. Ana kodun zaten içe aldığı dosyalar (arşivdeki tarama kayıtlarından anlaşılır) hiç işlenmez. Arşiv klasörü seçilmezse hazır veriler eskisi gibi havuzun içindeki <b>_ybhazir</b> klasörüne yazılır. İki kod aynı tarayıcıda açıksa birinde seçilen klasörler diğerine de geçer.<br>📄 <b>TXT raporları:</b> tekli ve çok hastalı raporlar otomatik tanınır; her hasta ayrı hazır veri olarak yazılır.</div></div>
+<div class="card"><h3>2) Çalıştır</h3>
+ <div class="row"><button class="btn" id="go">▶ Çalıştır</button><button class="btn r" id="stop" style="display:none">⏸ Durdur</button>
+  <label class="sm">Motor <select id="k"></select></label><label class="sm"><input type="checkbox" id="ocr" checked> Taranmış sayfalarda OCR</label>
+  <label class="sm" title="Arşivdeki tarama kayıtlarına göre YB Hasta Otomasyon'un zaten içe aldığı dosyalar hazırlanmaz"><input type="checkbox" id="skipmain" checked> Ana kodun işlediklerini atla</label><label class="sm"><input type="checkbox" id="watch"> Açık kaldıkça her <select id="wmin"><option>10</option><option selected>30</option><option>60</option></select> dk'da yeni dosyalara bak</label></div>
+ <div id="shr" class="sm" style="margin-top:8px;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:9px;padding:7px 10px"></div><div class="bar"><i id="pb"></i></div><div id="st" class="sm">Hazır.</div>
+ <div class="kpi"><div><span>Toplam dosya</span><b id="kT">—</b></div><div><span>Yeni / değişmiş</span><b id="kN">—</b></div><div><span>Hazırlandı</span><b id="kO">0</b></div><div><span>Takılan / atlanan</span><b id="kS">0</b></div><div><span>Hız</span><b id="kV">—</b><br><small>dosya / dk</small></div><div><span>Kalan süre</span><b id="kE">—</b></div></div>
+ <div id="eng" style="margin-top:8px"></div></div>
+<div class="card"><h3>Takılan / okunamayan dosyalar <span class="sp" style="flex:1"></span><button class="btn g" id="retry">🔁 Takılanları yeniden dene</button></h3><div class="scr"><table><thead><tr><th>Dosya</th><th>MB</th><th>Neden</th><th>Deneme</th><th>Durum</th></tr></thead><tbody id="skl"></tbody></table></div></div>
+<div class="card"><h3>İşlem günlüğü</h3><div class="scr"><table><thead><tr><th>Saat</th><th>Dosya</th><th>Sayfa</th><th>Süre</th><th>Sonuç</th></tr></thead><tbody id="log"></tbody></table></div></div>
+<div class="card sm muted">Nasıl çalışır: Her dosya ayrı bir motorda okunur (motor sayısı işlemci çekirdeği ve belleğe göre ayarlanır). Belirli sürede bitmeyen dosya atlanır, kalanlarla devam edilir; tüm dosyalar bitince takılanlar 4 kat süre verilerek yeniden denenir. Her dosya bitince kaydedilir — sayfa kapanıp açılırsa kaldığı yerden devam eder. Taranmış (resim) PDF'lerde Türkçe OCR yapılır (ilk kullanımda OCR motoru internetten indirilir). EKG dosyaları (adında EKG/ECG geçen ya da cihaz çıktısı olanlar) ana koda PDF olarak bırakılır, çünkü önizleme için asıl dosya gerekir.</div>
+</main>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc=new URL('lib/pdfjs/pdf.worker.min.js',location.href).href;
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sleep=ms=>new Promise(r=>typeof nsSleep==='function'?nsSleep(ms,r):setTimeout(r,ms));const fold=s=>String(s||'').toLocaleLowerCase('tr');
+const OUTDIR='_ybhazir',FMT='ybj1';
+const HC=Math.max(1,navigator.hardwareConcurrency||2),DM=navigator.deviceMemory||4;
+const autoK=()=>Math.max(1,Math.min(8,HC-1,Math.floor(DM/1.5)||1));
+$('#hw').textContent=`${HC} çekirdek · ${DM>=8?'≥8':DM} GB bellek`;
+$('#k').innerHTML=`<option value="0">Otomatik (${autoK()})</option>`+Array.from({length:Math.min(16,Math.max(HC,4))},(_,i)=>`<option>${i+1}</option>`).join('');
+const K=()=>{const v=+$('#k').value;return v>0?v:autoK()};
+const ekgName=p=>/(^|[^a-zçğıöşü])(ekg|ecg|elektrokardiyo)/.test(fold(p));
+function memHigh(){const m=performance.memory;return!!(m&&m.jsHeapSizeLimit&&m.usedJSHeapSize>0.62*m.jsHeapSizeLimit)}
+// ---------- IndexedDB: klasör tutamacı ----------
+const idb=new Promise((res,rej)=>{const r=indexedDB.open('yb_onisleyici',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const kvGet=async k=>{const d=await idb;return new Promise(r=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})};
+const kvPut=async(k,v)=>{const d=await idb;return new Promise(r=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r();t.onerror=()=>r()})};
+// ===== YB ORTAK KLASÖR DÜZENİ (YB Hasta Otomasyon ile birebir aynı) =====
+// Havuz klasörü        : kaynak PDF / TXT (yalnız okunur)
+// Arşiv kayıt klasörü  : YB_Otomasyon_Kayit/
+//    pat/ meta/ clin/ cfg/ files/ manifest.json  → YB Hasta Otomasyon veritabanı (ana kod yazar)
+//    _hazir/*.ybj, _hazir/_index.json             → ön işleyicinin hazır verisi (ön işleyici yazar, ana kod okur)
+//    _hazir/_durum.json                           → ön işleyicinin çalışma durumu (ana kod gösterir)
+//    _ortak.json                                  → hangi havuzun bu arşive bağlı olduğu
+// İki kod aynı tarayıcıda açıksa klasör seçimleri ortak hafızadan (yb_ortak) paylaşılır: birinde seçmek yeter.
+const KAYIT_AD='YB_Otomasyon_Kayit',HAZIR_AD='_hazir';
+const ORT={bc:null,ls:new Set()};
+const ortDb=new Promise(res=>{try{const r=indexedDB.open('yb_ortak',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
+async function ortGet(k){const d=await ortDb;if(!d)return null;return new Promise(r=>{try{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)}catch(e){r(null)}})}
+async function ortPut(k,v){const d=await ortDb;if(!d)return;return new Promise(r=>{try{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r();t.onerror=()=>r()}catch(e){r()}})}
+try{ORT.bc=new BroadcastChannel('yb-ortak');ORT.bc.onmessage=e=>ORT.ls.forEach(f=>{try{f(e.data)}catch(x){console.warn(x)}})}catch(e){}
+const ortSay=m=>{try{ORT.bc&&ORT.bc.postMessage(m)}catch(e){}};
+async function ortPerm(h,mode,ask){if(!h)return false;try{let p=await h.queryPermission({mode});if(p!=='granted'&&ask)p=await h.requestPermission({mode});return p==='granted'}catch(e){return false}}
+async function ortKayitDir(root){return root.name===KAYIT_AD?root:root.getDirectoryHandle(KAYIT_AD,{create:true})}
+async function ortFile(dir,path){try{const parts=path.split('/');let d=dir;for(const p of parts.slice(0,-1))d=await d.getDirectoryHandle(p);return await (await d.getFileHandle(parts[parts.length-1])).getFile()}catch(e){return null}}
+async function ortJson(dir,path){const f=await ortFile(dir,path);if(!f)return null;try{if(/\.gz$/.test(path))return JSON.parse(await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text());return JSON.parse(await f.text())}catch(e){return null}}
+async function ortWrite(dir,name,text){const fh=await dir.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(text);await w.close()}
+let OTH=[];let ROOT=null,OUT=null,KAYIT=null,IDX={},SK={},RUN=false,STOP=false,RELOAD=false;
+// ---------- OCR (YB Hasta Otomasyon ile aynı) ----------
+const TESS_V='5.1.1';
+const _LB=p=>new URL('lib/'+p,location.href).href;
+const TESS_SRC=[{js:_LB('tesseract/tesseract.min.js'),w:_LB('tesseract/worker.min.js'),c:_LB('tesseract-core'),l:_LB('tessdata/4.0.0_best_int')},{js:`https://cdn.jsdelivr.net/npm/tesseract.js@${TESS_V}/dist/tesseract.min.js`,w:`https://cdn.jsdelivr.net/npm/tesseract.js@${TESS_V}/dist/worker.min.js`,c:`https://cdn.jsdelivr.net/npm/tesseract.js-core@${TESS_V}`,l:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/tur/4.0.0_best_int'},
+ {js:`https://unpkg.com/tesseract.js@${TESS_V}/dist/tesseract.min.js`,w:`https://unpkg.com/tesseract.js@${TESS_V}/dist/worker.min.js`,c:`https://unpkg.com/tesseract.js-core@${TESS_V}`,l:'https://unpkg.com/@tesseract.js-data/tur/4.0.0_best_int'}];
+function loadJs(u){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=u;s.onload=res;s.onerror=()=>{s.remove();rej(new Error(u))};document.head.appendChild(s)})}
+let TOPT=null;const TWS=[];let _twC=null;
+async function tessFirst(){if(TOPT)return;let err='';for(const c of TESS_SRC){try{if(!window.Tesseract)await loadJs(c.js);const o={workerPath:c.w,corePath:c.c,langPath:c.l};const w=await Tesseract.createWorker('tur',1,o);TOPT=o;TWS.push({w,busy:0});return}catch(e){err=String(e&&e.message||e)}}throw new Error('OCR motoru yüklenemedi (internet / CDN erişimi gerekli): '+err)}
+async function tessPick(){const N=Math.max(1,Math.min(3,Math.floor(K()/2)||1));if(!TWS.length){if(!_twC)_twC=tessFirst().finally(()=>_twC=null);await _twC}
+ if(TWS.length<N&&!_twC&&!memHigh()){_twC=(async()=>{try{TWS.push({w:await Tesseract.createWorker('tur',1,TOPT),busy:0})}catch(e){}finally{_twC=null}})()}
+ const o=TWS.reduce((a,b)=>a.busy<=b.busy?a:b);o.busy++;return{recognize:async(...a)=>{try{return await o.w.recognize(...a)}finally{o.busy--}}}}
+async function tessEnd(){for(const o of TWS.splice(0)){try{await o.w.terminate()}catch(e){}}}
+async function bigImgRects(pg){const O=pdfjsLib.OPS,ops=await pg.getOperatorList(),[vx0,vy0,vx1,vy1]=pg.view,pA=(vx1-vx0)*(vy1-vy0);let ctm=[1,0,0,1,0,0];const st=[],out=[];
+ const mul=(m,n)=>[m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],m[0]*n[2]+m[2]*n[3],m[1]*n[2]+m[3]*n[3],m[0]*n[4]+m[2]*n[5]+m[4],m[1]*n[4]+m[3]*n[5]+m[5]];
+ for(let i=0;i<ops.fnArray.length;i++){const f=ops.fnArray[i],a=ops.argsArray[i];
+  if(f===O.save)st.push(ctm.slice());else if(f===O.restore)ctm=st.pop()||[1,0,0,1,0,0];else if(f===O.transform)ctm=mul(ctm,a);
+  else if(f===O.paintFormXObjectBegin){st.push(ctm.slice());if(a&&a[0]&&a[0].length===6)ctm=mul(ctm,a[0])}else if(f===O.paintFormXObjectEnd)ctm=st.pop()||[1,0,0,1,0,0];
+  else if(f===O.paintImageXObject||f===O.paintInlineImageXObject||f===O.paintJpegXObject){const P=[[0,0],[1,0],[0,1],[1,1]].map(([x,y])=>[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]]);const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]);
+   const r={x0:Math.max(vx0,Math.min(...xs)),x1:Math.min(vx1,Math.max(...xs)),y0:Math.max(vy0,Math.min(...ys)),y1:Math.min(vy1,Math.max(...ys))};if((r.x1-r.x0)*(r.y1-r.y0)>pA*0.35&&(r.y1-r.y0)>60)out.push(r)}}
+ return out}
+async function ocrPage(pg,rects){const w=await tessPick();const vp=pg.getViewport({scale:3});const cv=document.createElement('canvas');cv.width=Math.ceil(vp.width);cv.height=Math.ceil(vp.height);const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
+ await pg.render({canvasContext:cx,viewport:vp}).promise;const lines=[];
+ for(const r of rects){const [a,b,c,d]=vp.convertToViewportRectangle([r.x0,r.y0,r.x1,r.y1]);const X=Math.max(0,Math.floor(Math.min(a,c))),Y=Math.max(0,Math.floor(Math.min(b,d))),W=Math.min(cv.width-X,Math.ceil(Math.abs(c-a))),H=Math.min(cv.height-Y,Math.ceil(Math.abs(d-b)));if(W<20||H<20)continue;
+  const c2=document.createElement('canvas');c2.width=W;c2.height=H;c2.getContext('2d').drawImage(cv,X,Y,W,H,0,0,W,H);const {data}=await w.recognize(c2);c2.width=c2.height=0;
+  (data.lines||[]).forEach(l=>{const t=(l.text||'').replace(/\s+/g,' ').trim();if(!t||l.confidence<25)return;const ly=(l.bbox.y0+l.bbox.y1)/2;lines.push({str:t,x:r.x0+(l.bbox.x0/W)*(r.x1-r.x0),y:r.y1-(ly/H)*(r.y1-r.y0),w:(l.bbox.x1-l.bbox.x0)/W*(r.x1-r.x0),ocr:1})})}
+ cv.width=cv.height=0;return lines}
+// ---------- okuma ----------
+const PDFWP=[];let _pwi=0;function pdfW(){const N=Math.max(1,Math.min(K(),8));while(PDFWP.length>N){try{PDFWP.pop().destroy()}catch(e){}}if(PDFWP.length<N)PDFWP.push(new pdfjsLib.PDFWorker({name:'onw'+PDFWP.length}));return PDFWP[(_pwi++)%PDFWP.length]}
+function killW(w){const i=PDFWP.indexOf(w);if(i>=0)PDFWP.splice(i,1);try{w.destroy()}catch(e){}}
+async function readPdf(file,ctl){const buf=await file.arrayBuffer();const w=pdfW();ctl.w=w;const task=pdfjsLib.getDocument({data:buf,verbosity:0,worker:w});ctl.task=task;const doc=await task.promise;const chk=()=>{ctl.tp=Date.now();if(ctl.abort)throw new Error('zaman aşımı')};
+ const pages=[],R=[];let ekg=false;try{for(let p=1;p<=doc.numPages;p++){chk();const pg=await doc.getPage(p);const tc=await pg.getTextContent();const items=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({str:i.str,x:i.transform[4],y:i.transform[5],w:i.width}));pages.push(items);
+   if(p===1&&/sub-?id\s*num|biocare|ecg-?\d|12\s*kanal/i.test(items.map(i=>i.str).join(' ')))ekg=true;
+   let rects=[];if($('#ocr').checked&&!ekg){try{rects=await bigImgRects(pg)}catch(e){}}R.push(rects);pg.cleanup();await sleep(0)}
+  const nImg=R.filter(r=>r.length).length;let nO=0;
+  const thin=i=>pages[i].map(t=>t.str).join('').replace(/\s/g,'').length<40,maj=nImg>=doc.numPages*0.5;
+  if(!ekg&&$('#ocr').checked&&nImg&&(maj||R.some((r,i)=>r.length&&thin(i)))){for(let p=1;p<=doc.numPages;p++){if(!R[p-1].length||(!maj&&!thin(p-1)))continue;chk();ctl.msg=`OCR sayfa ${p}/${doc.numPages}`;const pg=await doc.getPage(p);const L=await ocrPage(pg,R[p-1]);pg.cleanup();pages[p-1].push(...L);nO++}}
+  return{pages,np:doc.numPages,ocr:nO,ekg}}finally{try{doc.destroy()}catch(e){}}}
+async function txtDecode(f){const b=new Uint8Array(await f.arrayBuffer());if(b[0]===0xFF&&b[1]===0xFE)return new TextDecoder('utf-16le').decode(b);if(b[0]===0xFE&&b[1]===0xFF)return new TextDecoder('utf-16be').decode(b);try{return new TextDecoder('utf-8',{fatal:true}).decode(b).replace(/^﻿/,'')}catch(e){return new TextDecoder('windows-1254').decode(b)}}
+const klo=s=>String(s||'').toLocaleLowerCase('tr');
+// ---- TXT: ana koddaki TXT motoruyla birebir aynı bölme / sayfa üretimi (aynı dosya kimliği → mükerrer kayıt oluşmaz) ----
+const TRMON='ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık';
+const DOCRE=/^(uzm\.|uz\.|op\.|doç\.|prof\.|dr\.|arş\.|dt\.|psk\.|hemş\.|ebe\b)/i,DATEH=new RegExp('^\\d{1,2}\\s+('+TRMON+')\\s+\\d{4}(\\s+\\S+)?$','i');
+// yassılaşmış (tek satır) sayfa metnini satırlara böler ve e-Dosya düzenini (saat sütunu, tarih başlıkları) yeniden kurar
+function txtUnflat(s){const L=s.replace(/(\S) {3}(?=\S)/g,'$1 ').replace(/(\S) {3}(?=\S)/g,'$1 ').split(/ {2,}/).map(x=>x.trim()).filter(Boolean);const out=[];const sp=n=>' '.repeat(n);
+ for(let i=0;i<L.length;i++){const l=L[i],f=klo(l);
+  if(i===0&&/^\d{4,12}\s+[A-ZÇĞİÖŞÜ]/.test(l)){out.push(sp(35)+l);continue}
+  if(DATEH.test(f)){out.push(sp(36)+l);continue}
+  {const m=l.match(/^(\d{2}\/\d{2}\/\d{4})\s+(\S.*)$/);if(m){out.push(sp(5)+m[1]+sp(20)+m[2]);continue}}
+  if(/^\d{1,2}:\d{2}$/.test(l)){const docs=[];let j=i+1;while(j<L.length&&DOCRE.test(L[j]))docs.push(L[j++]);const c=j<L.length&&!/^\d{1,2}:\d{2}$/.test(L[j])&&!DATEH.test(klo(L[j]))?L[j++]:'';out.push(sp(5)+l+sp(20)+c);docs.forEach(d=>out.push(sp(5)+d));i=j-1;continue}
+  {const m=l.match(/^(\d{1,2}:\d{2})\s+(\S.*)$/);if(m&&!DOCRE.test(m[2])){out.push(sp(5)+m[1]+sp(20)+m[2]);continue}}
+  if(DOCRE.test(l)){out.push(sp(5)+l);continue}
+  out.push(sp(30)+l)}
+ return out.join('\n')}
+// e-Dosya yassı metinde içerik çoğu zaman başlığından (saat + başlık) ÖNCE gelir; sırayı düzelt
+const PERS=/^[A-ZÇĞİÖŞÜ]{2,}(?: [A-ZÇĞİÖŞÜ]{2,}){1,2}$/;
+function txtReorder(lines){const ty=l=>{if(l==='\f')return'P';const n=l.match(/^ */)[0].length;if(n===36)return'D';if(n===5&&/^ {5}(\d{1,2}:\d{2}|\d{2}\/\d{2}\/\d{4})\b/.test(l))return'T';if(n===5)return'R';return'C'};
+ lines=lines.filter(l=>!/^\s*\d{1,4} \d{1,4} -\s*$/.test(l)).map(l=>l.replace(/^(\s*)\d{1,4} \d{1,4} - {2,}/,'$1'));
+ let dc=0,dt=0;lines.forEach((l,i)=>{if(ty(l)!=='D')return;let j=i+1;while(j<lines.length&&ty(lines[j])==='P')j++;const n=lines[j];if(!n)return;const t=ty(n);if(t==='C')dc++;else if(t==='T'&&!/^ {5}00:00/.test(n))dt++});
+ const out=[];
+ const fixT=(l,nx)=>{const m=l.match(/^ {5}(\S+) {20}(.*)$/);if(m&&PERS.test(m[2].trim())&&nx&&ty(nx)==='C'&&nx.trim().length<60&&!nx.includes(' : '))return[' '.repeat(5)+m[1]+' '.repeat(20)+nx.trim(),' '.repeat(5)+m[2].trim(),1];return[l,null,0]};
+ if(dc<=dt){for(let i=0;i<lines.length;i++){const [a,b,k]=fixT(lines[i],lines[i+1]);if(ty(lines[i])==='T'){out.push(a);if(b)out.push(b);i+=k}else out.push(lines[i])}return out}
+ let buf=[],seg=0;const flush=()=>{out.push(...buf);buf=[]};const KVL=/ : [\d<>-]/;
+ for(let i=0;i<lines.length;i++){const l=lines[i],t=ty(l);
+  if(t==='D'){flush();out.push(l);seg=0;continue}
+  if(t==='P'){out.push(l);continue}
+  if(t==='T'){const kv=buf.findIndex(x=>KVL.test(x));if(seg&&kv>0&&buf.slice(kv).filter(x=>KVL.test(x)).length>=2){const pre=buf.splice(0,kv).filter(x=>x!=='\f'||true);const pi=out.length;out.push(...pre)}seg=1;const [a,b,k]=fixT(l,lines[i+1]);out.push(a);if(b)out.push(b);i+=k;while(i+1<lines.length&&ty(lines[i+1])==='R')out.push(lines[++i]);flush();continue}
+  if(t==='R'){out.push(l);continue}
+  buf.push(l)}
+ flush();return out}
+const txtClean=s=>s.replace(/\s*\((?:kopya|copy)\)\s*/gi,' ').replace(/\.(eks|pdf|txt)$/i,'').replace(/\s+/g,' ').trim();
+function txtSplitA(T){const L=T.split('\n');const starts=[];L.forEach((l,i)=>{if(/^\s*HASTA NO\s*:/.test(l))starts.push(i>0&&/^[═=]{10,}/.test(L[i-1])?i-1:i)});if(!starts.length)return null;
+ return starts.map((s,k)=>{const blk=L.slice(s,k+1<starts.length?starts[k+1]:L.length).join('\n');const no=(blk.match(/^\s*HASTA NO\s*:\s*(\S+)/m)||[])[1]||'';const ad=txtClean((blk.match(/^\s*HASTA ADI\s*:\s*(.+)$/m)||[])[1]||'');const src=((blk.match(/^\s*KAYNAK PDF\s*:\s*(.+)$/m)||[])[1]||'').trim();
+  let body=blk;const oi=blk.search(/ORİJİNAL DOSYA METNİ/);if(oi>=0)body=blk.slice(blk.indexOf('\n',blk.indexOf('\n',oi)+1)+1);
+  const pages=body.split(/\n[·.]{20,}\n\s*\[\s*SAYFA\s*\d+\s*\/\s*\d+\s*\]\s*\n[·.]{20,}\n/).map(pg=>{const [lay,ocr]=pg.split(/\n\[OCR[^\]\n]*\]\n/);const n=(lay||'').replace(/\s/g,'').length;return n>150||!ocr?lay:(n>20?lay+'\n'+ocr:ocr)}).filter(x=>x&&x.trim());
+  return{fmt:'A',no,ad,src,text:pages.join('\f')}})}
+function txtSplitB(T){const re=/^HASTA KİMLİK \/ DOSYA NO\s*:\s*(.+)$/gm;const ms=[...T.matchAll(re)];if(!ms.length)return null;
+ return ms.map((m,k)=>{let s=T.lastIndexOf('KAYNAK DOSYALAR',m.index);if(s<0||(k>0&&s<ms[k-1].index))s=m.index;const e=k+1<ms.length?(T.lastIndexOf('KAYNAK DOSYALAR',ms[k+1].index)>m.index?T.lastIndexOf('KAYNAK DOSYALAR',ms[k+1].index):ms[k+1].index):T.length;const blk=T.slice(s,e);
+  const kim=m[1].trim();const lead=(kim.match(/^(\d{5,12})\b/)||[])[1]||'';const ad=txtClean(kim.replace(/^\d+\s*/,''));
+  const di=blk.search(/---\s*HASTAYA AİT TÜM BELGELERİN/);const docsT=di>=0?blk.slice(di):blk;
+  const docs=[...docsT.matchAll(/^\[BELGE:\s*(.+?)\](.*)$/gm)].map((d,j,a)=>{const st=d.index+d[0].length,en=j+1<a.length?a[j+1].index:docsT.length;const pages=docsT.slice(st,en).split(/^---\s*Sayfa\s*\d+[^\n]*---\s*$/m).map(x=>x.replace(/^\s*\)\s*$/gm,'').trim()).filter(x=>x&&x!=='0');return{name:d[1].trim(),pages,len:pages.join('').length}});
+  // aynı belgenin "-ocr" kopyası varsa metni daha zengin olan tutulur
+  const keep=docs.filter(d=>{const base=d.name.replace(/-ocr(\.\w+)$/i,'$1');const tw=docs.find(x=>x!==d&&x.name.replace(/-ocr(\.\w+)$/i,'$1')===base);return!tw||d.len>tw.len||(d.len===tw.len&&!/-ocr\./i.test(d.name))});
+  const text=keep.map(d=>txtReorder(d.pages.map(txtUnflat).join('\n\f\n').split('\n')).join('\n').replace(/\n\f\n/g,'\f')).join('\f');const raw=keep.map(d=>d.pages.join(' ')).join(' ');const inTxt=(raw.match(/hasta\s*no\s*[:.]?\s*(\d{5,10})(?!\d)/i)||raw.match(/(?<!\d)(\d{5,10})\s*:?\s*hasta\s*no\b/i)||[])[1]||'';
+  return{fmt:'B',no:lead||inTxt,ad,src:(keep[0]||{}).name||kim,text,ndoc:keep.length}})}
+function txtToPages(t){t=t.replace(/\r\n?/g,'\n').replace(/ /g,' ').replace(/\t/g,'    ');const P=[];
+ let chunks=t.split('\f');if(chunks.length===1){const L=t.split('\n'),out=[];let cur=[];L.forEach(l=>{cur.push(l);if(/^\s*(sayfa\s*\d+\s*(\/|of|-)\s*\d+|\d+\s*\/\s*\d+\s*$|──────── sayfa)/i.test(l)||cur.length>=60){out.push(cur);cur=[]}});if(cur.length)out.push(cur);chunks=out.map(x=>x.join('\n'))}
+ chunks.forEach(c=>{const items=[];c.split('\n').forEach((l,i)=>{if(!l.trim())return;const ind=l.match(/^\s*/)[0].length;const y=800-i*12.5,tm=l.match(/^(\s*)(\d{1,2}:\d{2}|\d{2}\/\d{2}\/\d{4}) {3,}(\S.*)$/);if(tm){const c=l.length-tm[3].length;items.push({str:tm[2],x:30+ind*4,y,w:tm[2].length*5});items.push({str:tm[3].trim().replace(/\s{2,}/g,'  '),x:30+c*4,y,w:tm[3].trim().length*5});return}items.push({str:l.trim().replace(/\s{2,}/g,'  '),x:30+ind*4,y,w:l.trim().length*5})});P.push(items)});
+ return P.length?P:[[]]}
+async function readTxt(f){const pages=txtToPages(await txtDecode(f));return{pages,np:pages.length,ocr:0,ekg:false}}
+// tekli / çoklu hasta raporu: her hasta ayrı parça; tanınmayan biçim → null (dosya tek parça işlenir)
+async function readTxtMulti(f,rel){const T=(await txtDecode(f)).replace(/\r\n?/g,'\n');const R=txtSplitB(T)||txtSplitA(T);if(!R||!R.length)return null;
+ const base=rel.replace(/\.txt$/i,'');const used=new Map();
+ const parts=R.filter(r=>r.text&&r.text.trim().length>30).map((r,i)=>{const id=r.no||('DOSYA-'+(r.ad||'hasta'+(i+1)).toLocaleUpperCase('tr').replace(/\s+/g,'_'));let stem=`${id} ${r.ad||''}`.trim().replace(/[\\/:*?"<>|]+/g,'_');const k0=stem.toLocaleLowerCase('tr'),n=(used.get(k0)||0)+1;used.set(k0,n);if(n>1)stem+=` (${n})`;const name=stem+'.txt';
+  const pages=txtToPages(r.text);return{id,ad:r.ad?r.ad.toLocaleUpperCase('tr'):'',name,rel:base+'/'+name,size:new Blob([r.text]).size,pages,np:pages.length,num:!!r.no}});
+ return parts.length?{parts,fmt:R[0].fmt}:null}
+// kompakt yazım: [metin, x, y, genişlik, ocr]
+const pack=pages=>pages.map(P=>P.map(i=>i.ocr?[i.str,Math.round(i.x*10)/10,Math.round(i.y*10)/10,Math.round(i.w*10)/10,1]:[i.str,Math.round(i.x*10)/10,Math.round(i.y*10)/10,Math.round(i.w*10)/10]));
+const outName=rel=>rel.replace(/[\\/:*?"<>|]+/g,'__').slice(-180)+'.ybj';
+async function writeOut(name,obj){const fh=await OUT.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(typeof obj==='string'?obj:JSON.stringify(obj));await w.close()}
+async function saveIdx(){try{if(SHARE.on){await shMerge(true);const d=await shDir('_parca');await ortWrite(d,WID+'.json',JSON.stringify({pool:ROOT.name,at:Date.now(),files:SHARE.own}))}await writeOut('_index.json',{fmt:FMT,at:Date.now(),pool:ROOT.name,files:IDX});shBeat();await kvPut('sk:'+ROOT.name,SK);
+ if(KAYIT){await writeOut('_durum.json',{at:Date.now(),run:RUN,pool:ROOT.name,hazir:Object.keys(IDX).length,ok:STATS.ok||0,done:DONE,total:TOTALN,sk:Object.keys(SK).length});await ortWrite(KAYIT,'_ortak.json',JSON.stringify({pool:ROOT.name,hazir:HAZIR_AD,at:Date.now()}))}
+ if((STATS.ok||0)!==saveIdx._n){saveIdx._n=STATS.ok||0;ortSay({t:'hazir',n:Object.keys(IDX).length,pool:ROOT.name,run:RUN})}WERR=0}
+ catch(e){WERR++;console.warn('dizin yazılamadı',e);$('#st').innerHTML=`<span class="er">Kayıt yazılamadı (${esc(e.message)}) — disk dolu / izin kalktı olabilir; 30 sn sonra yeniden denenecek.</span>`;if(WERR<20)setTimeout(saveIdx,30000)}}
+let WERR=0;
+
+// eski sürüm çıktısı: havuz/_ybhazir (arşiv klasörü öncesi) → arşiv/_hazir'a taşınır (kopyalanır); yeniden okunmaz
+async function migrateOld(){let od;try{od=await ROOT.getDirectoryHandle(OUTDIR)}catch(e){return}let j;try{j=JSON.parse(await (await (await od.getFileHandle('_index.json')).getFile()).text())}catch(e){return}
+ const F=j.files||{};let n=0;for(const [rel,o] of Object.entries(F)){if(IDX[rel]&&IDX[rel].s===o.s)continue;const outs=o.out?[o.out]:o.multi?o.multi.map(m=>m.out):[];let ok=true;
+  for(const nm of outs){try{const f=await (await od.getFileHandle(nm)).getFile();await writeOut(nm,await f.text())}catch(e){ok=false;break}}
+  if(ok){IDX[rel]=o;n++;if(n%20===0)await sleep(0)}}
+ if(n){await writeOut('_index.json',{fmt:FMT,at:Date.now(),pool:ROOT.name,files:IDX});log('—',null,0,`eski sürüm çıktısı bulundu (havuz/_ybhazir): ${n} dosyanın hazır verisi arşive taşındı — yeniden okunmayacak`,'ok')}}
+// dosya içerik parmak izi: boyut + ilk 64 KB + son 64 KB (SHA-1) — adı değişmiş / kopyalanmış aynı dosyayı tanır
+async function qhash(f){try{const a=new Uint8Array(await f.slice(0,65536).arrayBuffer()),b=f.size>131072?new Uint8Array(await f.slice(f.size-65536).arrayBuffer()):new Uint8Array(0);
+ const s=new TextEncoder().encode('|'+f.size);const u=new Uint8Array(a.length+b.length+s.length);u.set(a);u.set(b,a.length);u.set(s,a.length+b.length);
+ const d=new Uint8Array(await crypto.subtle.digest('SHA-1',u));return Array.from(d.slice(0,12),x=>x.toString(16).padStart(2,'0')).join('')}catch(e){return null}}
+// ---------- klasör ----------
+// izin istekleri tek sırada (aynı anda iki istek tarayıcıda ikisini de düşürür)
+let PERMP=null,WANTRUN=false;
+// tarayıcı her kullanıcı tıklamasında yalnız bir klasör onayı gösterebilir: kalan onay için büyük, tek tıklık adım düğmesi
+function permStep(hd,ad){let d=document.getElementById('permstep');if(!hd){if(d)d.remove();return}
+ if(!d){d=document.createElement('div');d.id='permstep';d.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:4000;display:flex;align-items:center;justify-content:center';document.body.appendChild(d)}
+ d.innerHTML=`<div style="background:#fff;border-radius:14px;padding:22px 26px;max-width:520px;box-shadow:0 20px 60px rgba(0,0,0,.35);text-align:center;font-family:inherit"><div style="font-size:15px;font-weight:700;margin-bottom:8px">🔓 Son adım: ${esc(ad)} klasörüne erişim onayı</div><div class="sm" style="color:#475569;margin-bottom:14px">Tarayıcı güvenlik gereği her tıklamada yalnız bir klasör için onay sorar. Bir onay alındı; <b>${esc(hd.name)}</b> için aşağıdaki düğmeye basın, açılan pencerede <b>“İzin ver”</b> deyin — işlem kendiliğinden başlar.</div><button class="btn" id="permstepb" style="font-size:15px;padding:10px 22px">🔓 ${esc(hd.name)} — erişime izin ver ve başlat</button><div style="margin-top:10px"><button class="btn g" id="permstepx">Kapat</button></div></div>`;
+ d.querySelector('#permstepb').onclick=async()=>{d.remove();WANTRUN=true;$('#st').innerHTML='▶ Onay alınıyor…';const ok=await openRoot(ROOT,true);if(ok&&!RUN){WANTRUN=false;run(false)}};d.querySelector('#permstepx').onclick=()=>d.remove()}
+async function openRoot(h,ask){if(PERMP)return PERMP;PERMP=(async()=>{window._openErr=0;try{return await Promise.race([openRoot0(h,ask),new Promise((_,rj)=>setTimeout(()=>rj(new Error('klasör 90 sn içinde yanıt vermedi (ağ / Drive sürücüsü yavaş olabilir)')),90e3))])}catch(e){console.error('openRoot',e);
+  const nf=/NotFound|not found|bulunamad/i.test(e.name+' '+e.message);$('#perm').style.display='';$('#st').innerHTML=`<span class="er">${nf?'Klasör bulunamadı (taşınmış / silinmiş / USB çıkarılmış olabilir)':'Klasör açılamadı: '+esc(e.message)}</span> — klasörü “📁 Havuz klasörünü seç” / “🗄 Arşiv kayıt klasörünü seç” ile yeniden seçin.`;window._openErr=1;return false}
+ finally{setTimeout(()=>{PERMP=null},0)}})();const ok=await PERMP;if(ok&&WANTRUN&&!RUN){WANTRUN=false;setTimeout(()=>run(false),200)}return ok}
+async function openRoot0(h,ask){ROOT=h;$('#fname').innerHTML=`<b>${esc(h.name)}</b>`;
+ if(!KAYIT){try{const d=await h.getDirectoryHandle(KAYIT_AD);KAYIT=d;$('#kname').innerHTML=`<b>${esc(d.name)}</b> <span class="muted sm">(havuzun içinde bulundu)</span>`;await ortPut('kayit',d);await kvPut('kayit',d)}catch(e){}}
+ // çıktı: arşiv kayıt klasörü varsa onun _hazir'ı (havuz yalnız okunur), yoksa havuz/_ybhazir (havuza yazma izni gerekir)
+ // arşiv havuzun içindeyse tek onay yeter (havuza okuma-yazma izni alt klasörleri de kapsar)
+ let inside=false;if(KAYIT){try{inside=!!(await h.resolve(KAYIT))}catch(e){}}
+ let kok=false,okP=false;
+ if(inside){okP=await ortPerm(h,'readwrite',ask);kok=okP||await ortPerm(KAYIT,'readwrite',false)}
+ else{
+  // önce izni zaten olanları sessizce yokla; istemi yalnız eksik olana göster
+  if(KAYIT)kok=await ortPerm(KAYIT,'readwrite',false);okP=await ortPerm(h,KAYIT?'read':'readwrite',false)||(KAYIT&&kok&&await ortPerm(h,'read',false));
+  let prompted=false;if(KAYIT&&!kok){kok=await ortPerm(KAYIT,'readwrite',ask);prompted=!!ask}
+  if(!okP)okP=await ortPerm(h,KAYIT&&kok?'read':'readwrite',ask&&!prompted)}
+ if((!okP||(KAYIT&&!kok))&&ask)permStep(!okP?h:KAYIT,!okP?'havuz':'arşiv kayıt');else permStep(null);
+ if(!okP||(KAYIT&&!kok)){$('#perm').style.display='';$('#st').textContent=(KAYIT&&!kok?'Arşiv kayıt klasörüne yazma':'Havuz klasörüne erişim')+' izni gerekiyor: "🔓 Erişimi yenile"ye basın.';bagUi();return false}
+ $('#perm').style.display='none';OUT=await outOpen(ask);if(!OUT)return false;
+ IDX={};try{const f=await (await OUT.getFileHandle('_index.json')).getFile();const j=JSON.parse(await f.text());if(!j.pool||j.pool===ROOT.name)IDX=j.files||{}}catch(e){}
+ if(KAYIT){try{await odLoad()}catch(e){console.warn('eski çıktı',e)}setTimeout(()=>migrateBg().catch(e=>console.warn('taşıma',e)),1500)}
+ SK=(await kvGet('sk:'+ROOT.name))||{};await strikeCheck();$('#go').disabled=false;$('#st').textContent=`Hazır. Daha önce hazırlanmış: ${Object.keys(IDX).length} dosya → ${KAYIT?'arşiv kayıt klasörü':'havuz/_ybhazir'}.`;renderSk();bagUi();shBeat();shUi();return true}
+// arşiv kayıt klasörü: ana kodun kaydı + bu ön işleyicinin çıktısı
+async function openKayit(d,ask){KAYIT=d;$('#kname').innerHTML=d?`<b>${esc(d.name)}</b>`:'Seçilmedi';if(d&&ROOT)return openRoot(ROOT,ask);bagUi()}
+let MAIN=null;
+async function bagUi(){const b=$('#bag');if(!b)return;if(!KAYIT){b.innerHTML='⚠ <b>Arşiv kayıt klasörü seçilmedi.</b> YB Hasta Otomasyon\'da Veri İşlemleri › Yedekleme\'de seçtiğiniz kayıt klasörünü burada da seçin (ya da yeni bir klasör seçin — <b>YB_Otomasyon_Kayit</b> alt klasörü açılır). Seçilene kadar hazır veriler havuz/_ybhazir\'e yazılır.';return}
+ const man=await ortJson(KAYIT,'manifest.json'),sig=await ortJson(KAYIT,'cfg/poolSig.gz'),ix=await ortJson(KAYIT,HAZIR_AD+'/_index.json');
+ const nS=sig&&sig.v?Object.keys(sig.v).filter(k=>!ROOT||k.startsWith(ROOT.name+'/')).length:0;MAIN={man,sig:sig&&sig.v||{}};
+ b.innerHTML=`🔗 <b>YB Hasta Otomasyon bağlantısı</b> · arşiv: <b>${esc(KAYIT.name)}</b><br>`+(man?`Ana kod kaydı: <b>${man.hasta}</b> hasta · son kayıt ${new Date(man.at).toLocaleString('tr-TR')}${ROOT?` · bu havuzdan içe aldığı dosya: <b>${nS}</b>`:''}`:'Ana kod bu klasöre henüz kayıt yazmamış (YB Hasta Otomasyon › Veri İşlemleri › Yedekleme › aynı klasörü seçin).')+
+  `<br>Ön işleyici hazır verisi: <b>${ix?Object.keys(ix.files||{}).length:0}</b> dosya${ix&&ix.pool?` (havuz: ${esc(ix.pool)})`:''}${ix&&ix.pool&&ROOT&&ix.pool!==ROOT.name?' <span class="er">— farklı havuz! Bu havuz için yeniden hazırlanacak</span>':''}`}
+$('#pick').onclick=async()=>{if(RUN)return alert('Çalışırken klasör değiştirilemez — önce Durdur.');try{const h=await showDirectoryPicker({id:'ybo-havuz',mode:KAYIT?'read':'readwrite'});await openRoot(h,true);try{await kvPut('root',h)}catch(e){}try{await ortPut('pool',h);recentAdd('pool',h)}catch(e){}ortSay({t:'handles',from:'on'})}catch(e){if(e.name!=='AbortError')alert(e.message)}};
+$('#pickk').onclick=async()=>{if(RUN)return alert('Çalışırken klasör değiştirilemez — önce Durdur.');try{const r=await showDirectoryPicker({id:'ybkayit',mode:'readwrite'});const d=await ortKayitDir(r);try{await ortPut('kayit',d);await kvPut('kayit',d);recentAdd('kayit',d)}catch(e){}ortSay({t:'handles',from:'on'});await openKayit(d,true)}catch(e){if(e.name!=='AbortError')alert(e.message)}};
+// diğer kod klasör değiştirince / yeni kayıt yazınca
+ORT.ls.add(async m=>{if(m.from==='on')return;if(m.t==='handles'&&!RUN){const p=await ortGet('pool'),k=await ortGet('kayit');if(k&&(!KAYIT||!(await k.isSameEntry(KAYIT))))await openKayit(k,false);if(p&&(!ROOT||!(await p.isSameEntry(ROOT)))){await kvPut('root',p);await openRoot(p,false)}}if(m.t==='kayit')bagUi()});
+$('#perm').onclick=async()=>{const ok=ROOT?await openRoot(ROOT,true):KAYIT&&await openKayit(KAYIT,true);const w=window._resumeWas;if(ok&&w&&!w.done&&!RUN){window._resumeWas=null;setTimeout(()=>run(!!w.retry),800)}};
+(async()=>{if(!window.showDirectoryPicker){$('#st').innerHTML='<span class="er">Bu tarayıcı klasör erişimini desteklemiyor — Chrome veya Edge kullanın.</span>';$('#pick').disabled=true;return}const k=(await ortGet('kayit'))||(await kvGet('kayit'));if(k){KAYIT=k;$('#kname').innerHTML=`<b>${esc(k.name)}</b>`}const h=(await ortGet('pool'))||(await kvGet('root'));bagUi();if(h){const ok=await openRoot(h,false);const was=await kvGet('run:'+h.name);
+ if(was&&!was.done){if(ok){$('#st').innerHTML='⏯ Yarım kalan işlem bulundu — kaldığı yerden sürdürülüyor…';setTimeout(()=>run(!!was.retry),1200)}
+  else{window._resumeWas=was;$('#st').innerHTML='⏯ <b>Yarım kalan işlem var.</b> Son klasörler hatırlandı — sayfada herhangi bir yere tıklayın (ya da "🔓 Erişimi yenile"), erişim onaylanınca kaldığı yerden kendiliğinden sürer.'}}
+ else if(!ok)$('#st').innerHTML=`📂 Son klasörler hatırlandı (havuz <b>${esc(h.name)}</b>${KAYIT?`, arşiv <b>${esc(KAYIT.name)}</b>`:''}) — tarayıcı erişim onayı istiyor: sayfada herhangi bir yere tıklayın ya da "🔓 Erişimi yenile"ye basın.`}})();
+async function walk(d,base,out){try{for await(const [n,ch] of d.entries()){try{if(ch.kind==='directory'){if(n===OUTDIR||n===KAYIT_AD||n===HAZIR_AD||n.startsWith('.'))continue;LASTP=Date.now();await walk(ch,base+n+'/',out)}else if(/\.(pdf|txt)$/i.test(n)){const f=await ch.getFile();out.push({f,rel:base+n,s:f.size+'|'+f.lastModified});if(out.length%100===0){LASTP=Date.now();const e=document.getElementById('st');if(e&&RUN&&/taranıyor/.test(e.textContent))e.textContent=`Klasör taranıyor… ${out.length} dosya bulundu`;await sleep(0)}}}catch(e){console.warn('okunamadı',base+n,e)}}}catch(e){console.warn('klasör okunamadı',base,e)}}
+
+// ===================== 🛡 BEKÇİ: A'dan Z'ye takılmama stratejisi =====================
+// 1) Her dosya ayrı motorda + süre sınırı; süre dolan atlanır, sonda 4 kat süreyle yeniden denenir (2. tur)
+// 2) İşlenen dosya "uçuşta" olarak kaydedilir: tarayıcı o dosyada çöker / kapanırsa açılışta ceza puanı alır,
+//    2 cezada karantinaya girer (yalnız "Takılanları yeniden dene" ile denenir) → aynı dosya tekrar kilitleyemez
+// 3) 5 dk hiç ilerleme yoksa tüm PDF / OCR motorları öldürülüp yeniden kurulur; 9 dk'da sayfa yenilenip kaldığı yerden sürer
+// 4) Bellek %62'yi aşınca tek motora inilir, OCR motorları kapatılır; uzun sürerse sayfa tazelenir
+// 5) Her 600 dosyada (bellek şişmişse 150) motorlar boşaltılıp sayfa tazelenir → saatlerce kesintisiz çalışma
+// 6) Diske yazılamazsa (disk dolu / izin) 30 sn arayla yeniden denenir; zamanlayıcılar arka planda da tam hızda çalışır
+const INF=new Map();let LASTP=Date.now(),SINCE=0,WD1=0,MEMC=0;
+let _infT=null;function infSave(){if(!ROOT)return;clearTimeout(_infT);_infT=setTimeout(()=>kvPut('inf:'+ROOT.name+':'+WBASE,[...INF]),150)}
+async function strikeCheck(){if(!ROOT)return;const prev=(await kvGet('inf:'+ROOT.name+':'+WBASE))||[];if(!prev.length)return;
+ for(const [rel,s] of prev){const o=SK[rel];const tries=(o&&o.s===s?o.tries||0:0)+1;SK[rel]={s,why:'tarayıcı bu dosyada kapandı / kilitlendi',tries,final:tries>=2,at:Date.now()};log(rel,null,0,tries>=2?'🛡 karantinaya alındı (2 kez kilitledi)':'🛡 önceki çalıştırmada kilitledi — sona bırakıldı',tries>=2?'er':'wa')}
+ await kvPut('inf:'+ROOT.name+':'+WBASE,[]);await kvPut('sk:'+ROOT.name,SK)}
+async function rlOk(){const r=(await kvGet('rl'))||{t:[]};const now=Date.now();r.t=(r.t||[]).filter(t=>now-t<30*60e3);if(r.t.length>=6)return false;r.t.push(now);await kvPut('rl',r);return true}
+async function reqReload(why){if(RELOAD||!RUN)return;if(!await rlOk()){log('—',null,0,'🛡 30 dk içinde çok sık yenileme gerekti — otomatik yenileme durduruldu: '+why,'er');return}log('—',null,0,'🛡 '+why+' — sayfa tazelenecek, kaldığı yerden sürecek','wa');RELOAD=true}
+function killAll(){for(const [,c] of ENG){c.abort=true;try{c.task&&c.task.destroy()}catch(e){}if(c.w)killW(c.w)}PDFWP.splice(0).forEach(w=>{try{w.destroy()}catch(e){}});tessEnd()}
+setInterval(()=>{if(!RUN){WD1=0;MEMC=0;return}const now=Date.now();let last=LASTP;for(const [,c] of ENG)last=Math.max(last,c.tp||c.t0);const idle=now-last;
+ if(idle>9*60e3&&WD1){WD1=0;reqReload('9 dk ilerleme yok');if(RELOAD){killAll();setTimeout(()=>location.reload(),4000)}}
+ else if(idle>5*60e3&&!WD1){WD1=now;killAll();log('—',null,0,'🛡 5 dk ilerleme yok — tüm motorlar yeniden başlatıldı','wa')}
+ else if(idle<60e3)WD1=0;
+ if(memHigh()){MEMC++;if(MEMC===2){for(let i=TWS.length-1;i>0;i--)if(!TWS[i].busy){try{TWS[i].w.terminate()}catch(e){}TWS.splice(i,1)}log('—',null,0,'🛡 bellek yüksek — tek motora inildi, boştaki OCR motorları kapatıldı','wa')}if(MEMC>=8)reqReload('bellek uzun süre yüksek')}else MEMC=0;
+ const m=performance.memory;if(SINCE>=600||(SINCE>=150&&m&&m.usedJSHeapSize>0.45*m.jsHeapSizeLimit))reqReload(`${SINCE} dosya işlendi — bellek tazeleme`)},15000);
+
+// ===================== 🤝 ORTAK ÇALIŞMA (iş paylaşımı) =====================
+// Aynı arşiv kayıt klasörünü kullanan her Ön İşleyici (aynı tarayıcıda başka sekme, başka tarayıcı ya da ağdaki
+// başka bilgisayar) bir "ortak"tır. Dosyalar kira (kilit) dosyalarıyla paylaşılır: bir dosyayı alan ortak
+// _kilit/ altına kira yazar, diğerleri o dosyayı atlayıp sıradakine geçer. Biten dosya ortak dizine işlenir.
+// Bir ortak kapanır/çökerse kirası süresi dolunca başka bir ortak dosyayı devralır → hiçbir dosya kaybolmaz.
+const WBASE=(()=>{let w=sessionStorage.getItem('yb_wid');if(!w){w=Math.random().toString(36).slice(2,6);sessionStorage.setItem('yb_wid',w)}return w})();
+const WID=(navigator.userAgent.includes('Edg/')?'E':'C')+'-'+Math.random().toString(36).slice(2,7);
+const SHARE={on:true,leased:0,peers:[],own:{},lastMerge:0};
+try{SHARE.on=localStorage.getItem('yb_share')!=='0'}catch(e){}
+const hsh=s=>{let a=5381,b=52711;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=(a*33)^c;b=(b*33)^c}return (a>>>0).toString(36)+(b>>>0).toString(36)};
+async function shDir(n){return OUT.getDirectoryHandle(n,{create:true})}
+async function rdJson(dir,name){try{return JSON.parse(await (await (await dir.getFileHandle(name)).getFile()).text())}catch(e){return null}}
+const shPeers=()=>SHARE.peers.some(p=>p.wid!==WID&&p.run&&Date.now()-p.at<70e3);
+async function claim(x,pass){if(!SHARE.on||!shPeers())return true;try{const d=await shDir('_kilit'),n=hsh(x.rel)+'.json';const L=await rdJson(d,n);
+  if(L&&L.s===x.s&&L.done&&L.wid!==WID)return 'done';
+  if(L&&L.wid!==WID&&L.until>Date.now()&&L.s===x.s&&await peerAlive(L.wid))return false;
+  await ortWrite(d,n,JSON.stringify({wid:WID,wb:WBASE,rel:x.rel,s:x.s,until:Date.now()+tmo(x.f,pass)+90e3,at:Date.now()}));await sleep(120+Math.random()*180);
+  const R=await rdJson(d,n);return !R||R.wid===WID}catch(e){return true}}
+// kiranın sahibi yaşıyor mu? (kalp atışı 70 sn'den eskiyse ortak kapanmış/çökmüş sayılır, dosya devralınır)
+async function peerAlive(w){try{const d=await shDir('_isciler');const j=await rdJson(d,w+'.json');return!!(j&&Date.now()-j.at<70e3)}catch(e){return true}}
+async function release(x){if(!SHARE.on||!shPeers())return;try{const d=await shDir('_kilit'),ok=IDX[x.rel]&&IDX[x.rel].s===x.s;if(ok)await ortWrite(d,hsh(x.rel)+'.json',JSON.stringify({wid:WID,rel:x.rel,s:x.s,done:1,at:Date.now(),until:0}));else await d.removeEntry(hsh(x.rel)+'.json')}catch(e){}}
+// ortakların bitirdiklerini dizine kat (her ortak kendi parçasını _parca/ altına yazar)
+async function shMerge(force){if(!SHARE.on||!OUT)return;if(!force&&Date.now()-SHARE.lastMerge<15000)return;SHARE.lastMerge=Date.now();
+ try{const d=await shDir('_parca');for await(const [n,fh] of d.entries()){if(fh.kind!=='file'||n===WID+'.json')continue;try{const j=JSON.parse(await (await fh.getFile()).text());if(j.pool&&j.pool!==ROOT.name)continue;for(const k in j.files){const o=j.files[k];if(!IDX[k]||(IDX[k].at||0)<(o.at||0))IDX[k]=o}}catch(e){}}}catch(e){}
+ try{const j=await rdJson(OUT,'_index.json');if(j&&(!j.pool||j.pool===ROOT.name))for(const k in j.files){const o=j.files[k];if(!IDX[k]||(IDX[k].at||0)<(o.at||0))IDX[k]=o}}catch(e){}}
+async function shBeat(){if(!OUT)return;try{const d=await shDir('_isciler');await ortWrite(d,WID+'.json',JSON.stringify({wid:WID,at:Date.now(),run:RUN,pool:ROOT&&ROOT.name,done:DONE,ok:STATS.ok||0,k:K(),hc:HC}));
+  const P=[];for await(const [n,fh] of d.entries()){if(fh.kind!=='file')continue;try{const j=JSON.parse(await (await fh.getFile()).text());if(Date.now()-j.at<3*60e3)P.push(j)}catch(e){}}SHARE.peers=P;shUi()}catch(e){}}
+function shUi(){const e=$('#shr');if(!e)return;const act=SHARE.peers.filter(p=>p.run);
+ e.innerHTML=`<label><input type="checkbox" id="shon" ${SHARE.on?'checked':''}> 🤝 <b>Ortak çalışma</b></label> — bu ortak: <b>${WID}</b>${SHARE.on?` · etkin ortak: <b>${act.length||(RUN?1:0)}</b>${act.length?` (${act.map(p=>esc(p.wid)+': '+p.k+' motor').join(', ')})`:''}${SHARE.leased?` · ${SHARE.leased} dosyayı başka ortak aldı`:''}`:' · kapalı (tek başına çalışır)'}<div class="muted">Daha hızlı işlemek için Ön İşleyici'yi başka sekmede, başka tarayıcıda ya da aynı arşiv klasörünü gören başka bilgisayarda da açıp "▶ Çalıştır"a basın — dosyalar ortaklar arasında paylaşılır, aynı dosya iki kez işlenmez.</div>`;
+ $('#shon').onchange=ev=>{SHARE.on=ev.target.checked;try{localStorage.setItem('yb_share',SHARE.on?'1':'0')}catch(x){}shUi()}}
+setInterval(()=>{if(OUT)shBeat()},20000);
+// ---------- çalıştırıcı ----------
+const tmo=(f,pass)=>Math.min(pass===2?15*60e3:4*60e3,(45e3+15e3*f.size/1048576)*(pass===2?4:1));
+let ENG=new Map(),T0=0,DONE=0,TOTALN=0;
+function ui(){const n=TOTALN||1;$('#pb').style.width=Math.round(100*DONE/n)+'%';$('#kO').textContent=STATS.ok;$('#kS').textContent=Object.keys(SK).length;
+ const mins=(Date.now()-T0)/60000;const v=mins>0.05?DONE/mins:0;$('#kV').textContent=v?v.toFixed(1):'—';$('#kE').textContent=v&&TOTALN>DONE?Math.ceil((TOTALN-DONE)/v)+' dk':'—';
+ $('#eng').innerHTML=[...ENG.entries()].map(([rel,c])=>`<div class="eng">⚙ ${esc(rel.split('/').pop())} <span class="muted">${Math.round((Date.now()-c.t0)/1000)} sn${c.msg?' · '+esc(c.msg):''}</span></div>`).join('')}
+let STATS={ok:0};
+function log(rel,np,ms,res,cls){const tr=document.createElement('tr');tr.innerHTML=`<td>${new Date().toTimeString().slice(0,8)}</td><td>${esc(rel)}</td><td>${np??''}</td><td>${ms!=null?(ms/1000).toFixed(1)+' sn':''}</td><td class="${cls}">${esc(res)}</td>`;const L=$('#log');L.prepend(tr);while(L.children.length>400)L.lastChild.remove()}
+function renderSk(){$('#skl').innerHTML=Object.entries(SK).map(([p,o])=>`<tr><td>${esc(p)}</td><td>${(+String(o.s).split('|')[0]/1048576).toFixed(1)}</td><td>${esc(o.why||'')}</td><td>${o.tries||1}</td><td>${o.final?'<span class="er">okunamadı</span>':'<span class="wa">bekliyor</span>'}</td></tr>`).join('')||'<tr><td colspan=5 class="muted">Yok</td></tr>';$('#kS').textContent=Object.keys(SK).length}
+async function processOne(x,pass){const ctl={t0:Date.now(),tp:Date.now(),abort:false,msg:''};ENG.set(x.rel,ctl);INF.set(x.rel,x.s);infSave();let r;
+ const p=(/\.txt$/i.test(x.rel)?readTxtMulti(x.f,x.rel).then(m=>m||readTxt(x.f)):readPdf(x.f,ctl)).then(v=>({ok:true,v}),e=>({ok:false,why:String(e&&e.message||e)}));
+ const to=new Promise(res=>sleep(tmo(x.f,pass)).then(()=>res({ok:false,why:`zaman aşımı (${Math.round(tmo(x.f,pass)/1000)} sn)`,to:1})));
+ r=await Promise.race([p,to]);if(r.to){ctl.abort=true;try{ctl.task&&ctl.task.destroy()}catch(e){}if(ctl.w)killW(ctl.w)}ENG.delete(x.rel);const ms=Date.now()-ctl.t0;
+ if(r.ok&&r.v.parts){const v=r.v,stem=outName(x.rel).replace(/\.ybj$/,'');const multi=[];let np=0;
+  for(let k=0;k<v.parts.length;k++){const q=v.parts[k],out=stem+'__h'+(k+1)+'.ybj';await writeOut(out,{fmt:FMT,src:{rel:q.rel,name:q.name,size:q.size,lm:x.f.lastModified},kind:'txt',pat:{id:q.id,ad:q.ad,from:x.rel},np:q.np,ocr:0,at:Date.now(),ms,pages:pack(q.pages)});multi.push({out,id:q.id,ad:q.ad,name:q.name,size:q.size,np:q.np});np+=q.np;if(k%10===9)await sleep(0)}
+  const old=IDX[x.rel];IDX[x.rel]={s:x.s,multi,n:multi.length,np,fmt:v.fmt,at:Date.now()};SHARE.own[x.rel]=IDX[x.rel];
+  if(old&&old.multi){const keep=new Set(multi.map(m=>m.out));for(const m of old.multi)if(!keep.has(m.out))try{await OUT.removeEntry(m.out)}catch(e){}}
+  const nn=v.parts.filter(q=>!q.num).length;STATS.pat=(STATS.pat||0)+multi.length;
+  log(x.rel,np,ms,`✓ ${multi.length>1?multi.length+' hastaya ayrıldı':'1 hasta'} (${v.fmt==='B'?'grup raporu':'hasta raporu'})${nn?` · ${nn} kayıtta protokol no yok`:''}`,'ok');delete SK[x.rel];STATS.ok++}
+ else if(r.ok){const v=r.v;if(v.ekg||ekgName(x.rel)){IDX[x.rel]={s:x.s,ekg:1,at:Date.now()};SHARE.own[x.rel]=IDX[x.rel];log(x.rel,v.np,ms,'EKG — ana koda PDF olarak bırakıldı','wa')}
+  else{const name=outName(x.rel);await writeOut(name,{fmt:FMT,src:{rel:x.rel,name:x.f.name,size:x.f.size,lm:x.f.lastModified},kind:/\.txt$/i.test(x.rel)?'txt':'pdf',np:v.np,ocr:v.ocr,at:Date.now(),ms,pages:pack(v.pages)});IDX[x.rel]={s:x.s,out:name,np:v.np,ocr:v.ocr,at:Date.now()};SHARE.own[x.rel]=IDX[x.rel];
+   log(x.rel,v.np,ms,v.ocr?`✓ hazır (${v.ocr} sayfa OCR)`:'✓ hazır','ok')}
+  delete SK[x.rel];STATS.ok++}
+ else{const o=SK[x.rel];const tries=(o&&o.s===x.s?o.tries||0:0)+1;SK[x.rel]={s:x.s,why:r.why,tries,final:pass===2,at:Date.now()};log(x.rel,null,ms,(pass===2?'okunamadı: ':'atlandı (sonra yeniden denenecek): ')+r.why,pass===2?'er':'wa')}
+ if(IDX[x.rel]&&x.h)IDX[x.rel].h=x.h;INF.delete(x.rel);infSave();DONE++;LASTP=Date.now();SINCE++}
+async function run(retryAll){if(RUN||!ROOT)return;WANTRUN=false;if(!await openRoot(ROOT,true)){WANTRUN=true;if(window._openErr)return;$('#st').innerHTML='<span class="wa">🔓 Bir klasör onayı daha gerekiyor</span> — açılan pencerede <b>“erişime izin ver ve başlat”</b> düğmesine basın (ya da ▶ Çalıştır\'a bir kez daha basın); onay verilince işlem kendiliğinden başlar.';$('#perm').style.display='';return}RUN=true;await kvPut('run:'+ROOT.name,{at:Date.now(),retry:!!retryAll,done:false});STOP=false;STATS={ok:0};$('#go').style.display='none';$('#stop').style.display='';$('#stop').disabled=false;$('#stop').textContent='⏸ Durdur';
+ const tick=setInterval(ui,1000);try{$('#st').textContent='Klasör taranıyor…';const all=[];await walk(ROOT,'',all);$('#kT').textContent=all.length;
+  let ch=all.filter(x=>(!IDX[x.rel]||IDX[x.rel].s!==x.s)&&!(ODX[x.rel]&&ODX[x.rel].s===x.s));LASTP=Date.now();
+  // (önce ucuz eleme) ana kodun zaten içe aldıkları
+  if(KAYIT&&$('#skipmain').checked){$('#st').textContent='Ana kodun tarama kayıtları okunuyor…';const sg=await ortJson(KAYIT,'cfg/poolSig.gz'),td=await ortJson(KAYIT,'cfg/txtDone.gz');const S=sg&&sg.v||{},T=td&&td.v||{};const n0=ch.length;
+   ch=ch.filter(x=>S[ROOT.name+'/'+x.rel]!==x.s&&!T[x.f.name+'|'+x.f.size]);STATS.main=n0-ch.length;if(STATS.main)log('—',null,0,`ana kod ${STATS.main} dosyayı zaten içe almış — hazırlanmadı`,'ok')}LASTP=Date.now();
+  // içerik parmak izi: adı değişmiş / kopyalanmış dosya daha önce hazırlandıysa hazır veri yeniden kullanılır
+  // (en çok 20 sn önden; kalanların parmak izi işlenirken alınır → işleme hemen başlar)
+  {const HM=new Map();Object.entries(IDX).forEach(([r,o])=>{if(o.h&&!HM.has(o.h))HM.set(o.h,o)});let MF=new Set();if(KAYIT){const j=await ortJson(KAYIT,'cfg/fhash.gz');if(j&&j.v)MF=new Set(Object.keys(j.v))}
+   window._HM=HM;window._MF=MF;const t0=Date.now();const keep=[];let re=0,mf=0,k=0;for(const x of ch){if(Date.now()-t0<20000&&!STOP){x.h=await qhash(x.f);if(++k%50===0){LASTP=Date.now();$('#st').textContent=`Parmak izleri alınıyor… ${k}/${ch.length}`;await sleep(0)}const o=x.h&&HM.get(x.h);if(o){IDX[x.rel]={...o,s:x.s,h:x.h,dupOf:1,at:Date.now()};SHARE.own[x.rel]=IDX[x.rel];re++;continue}if(x.h&&MF.has(x.h)&&$('#skipmain').checked){mf++;continue}}keep.push(x)}
+   ch=keep;if(re){log('—',null,0,`${re} dosya daha önce hazırlanmış bir dosyayla aynı içerikte — hazır veri yeniden kullanıldı`,'ok');await saveIdx()}if(mf)log('—',null,0,`${mf} dosyanın aynısını ana kod zaten içe almış — hazırlanmadı`,'ok')}LASTP=Date.now();
+  const isSk=x=>SK[x.rel]&&SK[x.rel].s===x.s;
+  let p1=ch.filter(x=>!isSk(x));let p2=ch.filter(x=>isSk(x)&&(retryAll||!SK[x.rel].final));$('#kN').textContent=ch.length;
+  // alfabetik sıra (A→Z), kaldığı yerden devam
+  p1=ppOrder(p1);T0=Date.now();DONE=0;TOTALN=p1.length+p2.length;
+  let saveT=0;const pass=async(list,ph)=>{let i=0;const run=new Set();const lim=()=>memHigh()?1:(ph===2?Math.max(1,Math.ceil(K()/2)):K());
+   while((i<list.length&&!STOP&&!RELOAD)||run.size){while(run.size<lim()&&i<list.length&&!STOP&&!RELOAD){const x=list[i++];if(SHARE.on){await shMerge(false);if(IDX[x.rel]&&IDX[x.rel].s===x.s){DONE++;continue}{const c=await claim(x,ph);if(c==='done'){SHARE.leased++;OTH.push(x);DONE++;continue}if(!c){SHARE.leased++;OTH.push(x);DONE++;continue}}}const pr=processOne(x,ph).catch(e=>console.error(e)).finally(async()=>{run.delete(pr);release(x);clearTimeout(window._svT);if(Date.now()-saveT>3000){saveT=Date.now();await saveIdx()}else window._svT=setTimeout(()=>{saveT=Date.now();saveIdx()},800)});run.add(pr)}
+    $('#st').textContent=`${ph===2?'2. tur — takılan / ağır dosyalar yeniden deneniyor':'1. tur'} · ${DONE}/${TOTALN} · ${K()} motor`;if(run.size)await Promise.race(run);else break}await saveIdx()};
+  OTH=[];SHARE.leased=0;await shBeat();
+  if(p1.length)await pass(p1,1);const again=[...p2,...p1.filter(x=>isSk(x)&&!SK[x.rel].final)].filter((x,i,a)=>a.indexOf(x)===i);if(again.length&&!STOP&&!RELOAD)await pass(again,2);
+  // ortakların aldığı dosyalar: bitmesini bekle; ortak kapanmışsa (kira süresi dolmuş) devral
+  while(SHARE.on&&OTH.length&&!STOP&&!RELOAD){await shMerge(true);OTH=OTH.filter(x=>!(IDX[x.rel]&&IDX[x.rel].s===x.s));if(!OTH.length)break;
+   const L=OTH.splice(0);const mine=[];for(const x of L){const c=await claim(x,2);if(c===true)mine.push(x);else OTH.push(x)}
+   {const d=await shDir('_kilit');const keep=[];for(const x of OTH){const Lk=await rdJson(d,hsh(x.rel)+'.json');if(!(Lk&&Lk.done&&Lk.s===x.s))keep.push(x)}OTH=keep}
+   if(mine.length){DONE-=mine.length;await pass(mine,2)}else if(OTH.length){$('#st').textContent=`Ortakların işlediği ${OTH.length} dosyanın bitmesi bekleniyor…`;LASTP=Date.now();await sleep(3000)}}
+  // artık kaynağı olmayan hazır dosyaları dizinden düş (dosya diskte kalır)
+  const live=new Set(all.map(x=>x.rel));Object.keys(IDX).forEach(k=>{if(!live.has(k))delete IDX[k]});await saveIdx();
+  if(!RELOAD)$('#st').innerHTML=STOP?`Durduruldu — ${STATS.ok} dosya hazırlandı; "Çalıştır" kaldığı yerden sürdürür.`:`<span class="ok">Bitti</span> — ${STATS.ok} dosya hazırlandı${STATS.pat?` (TXT raporlarından ${STATS.pat} hasta kaydı ayrıldı)`:''} (${Math.round((Date.now()-T0)/1000)} sn)${Object.values(SK).filter(o=>o.final).length?` · ${Object.values(SK).filter(o=>o.final).length} dosya okunamadı`:''}. YB Hasta Otomasyon'da PDF havuzunda "▶ Çalıştır"a basın.`}
+ catch(e){$('#st').innerHTML='<span class="er">Hata: '+esc(e.message)+'</span>';console.error(e)}
+ finally{clearInterval(tick);ui();renderSk();RUN=false;if(RELOAD){await saveIdx();await kvPut('run:'+ROOT.name,{at:Date.now(),retry:!!retryAll,done:false});$('#st').innerHTML='🛡 Bellek tazeleniyor — sayfa yenilenip kaldığı yerden devam edecek…';setTimeout(()=>location.reload(),600);return}if(!STOP)kvPut('run:'+ROOT.name,{at:Date.now(),done:true});saveIdx();$('#go').style.display='';$('#stop').style.display='none';ENG.clear();$('#eng').innerHTML='';PDFWP.splice(0).forEach(w=>{try{w.destroy()}catch(e){}});tessEnd()}}
+$('#go').onclick=async()=>{if(RUN){$('#st').textContent='Zaten çalışıyor…';return}$('#st').innerHTML='▶ Başlatılıyor… (klasör erişimi kontrol ediliyor)';
+ if(!ROOT){$('#st').innerHTML='Önce havuz klasörünü seçin…';WANTRUN=true;return $('#pick').onclick()}
+ WANTRUN=true;const t=setTimeout(()=>{if(!RUN&&WANTRUN)$('#st').innerHTML='⏳ Tarayıcının klasör onay penceresi bekleniyor — pencere görünmüyorsa adres çubuğundaki 🔒 / klasör simgesine tıklayın ya da “🔓 Erişimi yenile”ye basın.'},8000);
+ try{await run(false)}catch(e){$('#st').innerHTML='<span class="er">Başlatılamadı: '+esc(e.message)+'</span>';console.error(e)}finally{clearTimeout(t)}};$('#retry').onclick=()=>run(true);$('#stop').onclick=()=>{STOP=true;ROOT&&kvPut('run:'+ROOT.name,{at:Date.now(),done:true,paused:true});$('#stop').disabled=true;$('#stop').textContent='⏸ durduruluyor…'};
+
+// ---- klasörleri hatırla: açılışta son klasörler doğrudan yüklenir; erişim onayı ilk tıklama/tuşta istenir ----
+async function recentAdd(kind,h){if(!h)return;let L=(await ortGet('recent_'+kind))||[];const out=[h];for(const x of L){try{if(out.length>=5)break;if(!(await x.isSameEntry(h)))out.push(x)}catch(e){}}try{await ortPut('recent_'+kind,out)}catch(e){}recentUi()}
+async function recentUi(){const P=(await ortGet('recent_pool'))||[],Kk=(await ortGet('recent_kayit'))||[];let d=document.getElementById('recent');if(!d){const c=$('#bag');if(!c)return;d=document.createElement('div');d.id='recent';d.className='sm';d.style.marginTop='6px';c.after(d)}
+ if(P.length<2&&Kk.length<2){d.innerHTML='';return}const chip=(L,k)=>L.map((x,i)=>`<button class="btn g" style="padding:3px 9px" data-rc="${k}:${i}">${esc(x.name)}</button>`).join(' ');
+ d.innerHTML=`↺ <b>Son kullanılanlar</b> — havuz: ${chip(P,'pool')||'—'} · arşiv: ${chip(Kk,'kayit')||'—'}`;
+ d.querySelectorAll('[data-rc]').forEach(b=>b.onclick=async()=>{if(RUN)return alert('Çalışırken klasör değiştirilemez — önce Durdur.');const [k,i]=b.dataset.rc.split(':');const x=(k==='pool'?P:Kk)[+i];
+  if(k==='pool'){await kvPut('root',x);await ortPut('pool',x);ortSay({t:'handles',from:'on'});await openRoot(x,true)}else{await ortPut('kayit',x);await kvPut('kayit',x);ortSay({t:'handles',from:'on'});await openKayit(x,true)}})}
+['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,e=>{if(RUN||!ROOT||$('#perm').style.display==='none')return;if(e.target&&e.target.closest&&e.target.closest('#go,#retry,#perm,#pick,#pickk,#stop,button'))return;if(Date.now()-(window._pa||0)<4000)return;window._pa=Date.now();openRoot(ROOT,true).then(ok=>{const w=window._resumeWas;if(ok&&w&&!w.done&&!RUN){window._resumeWas=null;setTimeout(()=>run(!!w.retry),800)}})},{capture:true}));
+setTimeout(async()=>{if(ROOT)recentAdd('pool',ROOT);if(KAYIT)recentAdd('kayit',KAYIT);recentUi()},1500);
+setInterval(()=>{if($('#watch').checked&&!RUN&&ROOT&&Date.now()-(window._lastAuto||0)>(+$('#wmin').value)*60e3){window._lastAuto=Date.now();run(false)}},30000);
+</script><script>
+// ---- Kesintisiz çalışma: ekran/uyku kilidi + arka planda yavaşlamayı önleme ----
+const NS={on:true,wl:null,st:'',lock:false,wt:null,cb:new Map(),id:0};
+try{NS.on=localStorage.getItem('yb_nonstop')!=='0'}catch(e){}
+try{NS.wt=new Worker(URL.createObjectURL(new Blob(["onmessage=e=>setTimeout(()=>postMessage(e.data.id),e.data.ms)"],{type:'text/javascript'})));NS.wt.onmessage=e=>{const f=NS.cb.get(e.data);if(f){NS.cb.delete(e.data);f()}}}catch(e){NS.wt=null}
+// sekme arka plandayken tarayıcı zamanlayıcıları dakikada bire düşürür; işçi zamanlayıcısı ile engellenir
+function nsSleep(ms,r){if(NS.wt&&(document.hidden||NS.away)){const id=++NS.id;NS.cb.set(id,r);NS.wt.postMessage({id,ms})}else setTimeout(r,ms)}
+async function nsWake(){if(!NS.on){if(NS.wl){try{await NS.wl.release()}catch(e){}NS.wl=null}NS.st='kapalı';return nsUi()}
+ if(!('wakeLock' in navigator)){NS.st='desteklenmiyor';return nsUi()}
+ if(document.visibilityState!=='visible'){NS.st='pencere gizli';return nsUi()}
+ if(NS.wl&&!NS.wl.released){NS.st='etkin';return nsUi()}
+ try{NS.wl=await navigator.wakeLock.request('screen');NS.st='etkin';NS.wl.addEventListener('release',()=>{NS.st=document.hidden?'pencere gizli':'bırakıldı';nsUi();if(NS.on&&!document.hidden)setTimeout(nsWake,1000)})}catch(e){NS.st='alınamadı';console.warn('wakeLock',e)}nsUi()}
+// sekmenin dondurulmasını / atılmasını engelle (Web Locks)
+if(navigator.locks&&!NS.lock){NS.lock=true;navigator.locks.request('yb-nonstop-'+Math.random(),()=>new Promise(()=>{})).catch(()=>{})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)nsWake();else nsUi()});
+['click','keydown'].forEach(ev=>document.addEventListener(ev,()=>{if(NS.on&&(!NS.wl||NS.wl.released)&&!document.hidden)nsWake()},{passive:true}));
+setInterval(()=>{if(NS.on&&!document.hidden&&(!NS.wl||NS.wl.released))nsWake()},60000);
+function nsToggle(){NS.on=!NS.on;try{localStorage.setItem('yb_nonstop',NS.on?'1':'0')}catch(e){}nsWake()}
+setTimeout(nsWake,800);
+
+function nsUi(){let b=document.getElementById('bns');if(!b){const g=document.getElementById('go');if(!g)return setTimeout(nsUi,700);b=document.createElement('button');b.id='bns';b.className='btn';b.style.marginLeft='6px';b.onclick=nsToggle;g.parentNode.append(b)}
+ const ok=NS.on&&NS.st==='etkin';b.textContent=NS.on?(ok?'☕ Uyku yok (kesintisiz)':'☕ Uyku yok ⚠ '+NS.st):'💤 Uyku serbest';b.style.background=!NS.on?'#64748b':ok?'#7c3aed':'#d97706';b.style.color='#fff';
+ b.title=NS.on?'Kesintisiz çalışma AÇIK — sayfa açık olduğu sürece bilgisayar uykuya geçmez; arka plandayken de işlem yavaşlamaz. Pencereyi simge durumuna küçültmeyin.':'Kesintisiz çalışma KAPALI'}
+</script>
+<script>
+// ---- 30 sn otomatik onay: müdahale edilmezse kutudaki ana buton kendiliğinden seçilir ----
+// Tarayıcı, klasör izni için kullanıcı hareketi şart koşar: izin önceden "her ziyarette" verilmişse iş hemen sürer;
+// değilse sayfada herhangi bir yere ilk tıklama / tuş, butona basılmış sayılır.
+const CD=new WeakMap();
+function cdArm(box,btn,sec,lab){if(!box||!btn||CD.has(box))return;const base=lab||btn.textContent;let n=sec,stop=false;CD.set(box,1);
+ const st=document.createElement('div');st.className='sm';st.style.cssText='margin-top:6px;color:#0e7490';box.append(st);
+ const cancel=()=>{if(stop)return;stop=true;clearInterval(t);btn.textContent=base;st.textContent='Otomatik devam iptal edildi — seçimi siz yapın.'};
+ box.addEventListener('pointerdown',e=>{if(e.target!==btn)cancel()},{capture:true});
+ const t=setInterval(()=>{if(!document.body.contains(box)){clearInterval(t);return}n--;btn.textContent=`${base} (${n})`;st.textContent=`${n} sn içinde müdahale edilmezse "${base.trim()}" otomatik seçilecek.`;
+  if(n<=0){clearInterval(t);stop=true;btn.textContent=base;btn.click();
+   setTimeout(()=>{if(!document.body.contains(box))return;st.innerHTML='⏳ Tarayıcı klasör onayı için bir kullanıcı hareketi istiyor — <b>sayfada herhangi bir yere tıklamanız ya da bir tuşa basmanız yeterli</b>, işlem kendiliğinden sürecek.';
+    const go=e=>{if(!document.body.contains(box)){off();return}if(e.target===btn)return;off();btn.click()};const off=()=>{document.removeEventListener('pointerdown',go,true);document.removeEventListener('keydown',go,true)};
+    document.addEventListener('pointerdown',go,true);document.addEventListener('keydown',go,true)},2500)}},1000)}
+
+// yarım kalan iş / erişim onayı: "🔓 Erişimi yenile" 30 sn sonra kendiliğinden seçilir
+setInterval(()=>{const b=document.getElementById('perm');if(!b||b.style.display==='none'||RUN){const x=document.getElementById('permbox');if(x)x.remove();return}let box=document.getElementById('permbox');
+ if(!box){box=document.createElement('div');box.id='permbox';box.className='sm';b.parentNode.parentNode.insertBefore(box,b.parentNode.nextSibling)}cdArm(box,b,30,'🔓 Erişimi yenile')},1000);
+</script>
+<script>
+// Ekran koruyucu / kilit ekranı / arka plan: işleme durmaz — sayaçlar işçi zamanlayıcısıyla çalışır, sekme başlığı ilerlemeyi gösterir
+const _T0=document.title;setInterval(()=>{if(!RUN){if(document.title!==_T0)document.title=_T0;return}document.title=`⏳ ${DONE}/${TOTALN} — Ön İşleyici`},5000);
+</script>
+<script>
+// "Bu sayfa yanıt vermiyor" önlemi: sayfayı 15 sn'den uzun kilitleyen dosya ceza alır; ikinci kezde karantinaya girer
+try{new PerformanceObserver(l=>{for(const e of l.getEntries()){if(e.duration<15000||!RUN)continue;const cur=[...ENG.keys()];if(cur.length!==1)continue;const rel=cur[0],o=SK[rel];const x=INF.get(rel);if(!x)continue;
+ const tries=(o&&o.s===x?o.tries||0:0)+1;SK[rel]={s:x,why:`sayfayı ${Math.round(e.duration/1000)} sn kilitledi`,tries,final:tries>=2,at:Date.now()};log(rel,null,e.duration,tries>=2?'🛡 sayfayı kilitledi — karantinaya alındı':'🛡 sayfayı kilitledi — uyarı','wa');kvPut('sk:'+ROOT.name,SK)}}).observe({entryTypes:['longtask']})}catch(e){}
+</script>
+<script>
+// =====================================================================
+// SÜRÜM 16 (ek) — Ekrandaki her uyarı / soru 30 sn içinde yanıtlanmazsa varsayılan seçenek kendiliğinden seçilir
+// Tarayıcının kendi alert/confirm/prompt pencereleri sayfayı tamamen durdurduğu (arka plandaki işler de durur) için
+// hepsi sayfa içi pencereye çevrildi. Varsayılan: güvenli seçenek (silme / üzerine yazma / başka hastaya bağlama → İptal;
+// kullanıcının başlattığı geri yükleme / taburcu / yeniden tarama → Tamam). Bilgi uyarıları 30 sn sonra kapanır.
+// =====================================================================
+const ASK_NO=/yedeksiz|başka bir protokole|Yapıştırılan metinde|iptal edilsin|Üzerine bu bilgisayardaki|kayıt klasörüne de kaydetmek|YENİDEN|TÜM VERİLER silinsin/i;
+function askBox(o){return new Promise(res=>{const d=document.createElement('div');d.className='askov';d.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:4000;display:flex;align-items:center;justify-content:center';
+ const btns=o.kind==='alert'?[['ok','Tamam']]:[['no',o.no||'İptal'],['ok',o.ok||'Tamam']];
+ d.innerHTML=`<div style="background:#fff;border-radius:14px;padding:18px 22px;max-width:620px;width:92%;box-shadow:0 20px 50px rgba(0,0,0,.3)"><div style="white-space:pre-wrap;font-size:14px;margin-bottom:12px">${esc(o.msg)}</div>${o.kind==='text'?`<input class="askin" style="width:100%;margin-bottom:12px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:8px;font:inherit" value="${esc(o.val||'')}">`:''}<div class="asks sm" style="color:#0e7490;margin-bottom:10px"></div><div style="display:flex;gap:8px;justify-content:flex-end">${btns.map(([k,l])=>`<button class="btn ${k==='no'?'g':''}" data-a="${k}">${l}</button>`).join('')}</div></div>`;
+ document.body.append(d);const inp=d.querySelector('.askin');if(inp)setTimeout(()=>{inp.focus();inp.select()},30);let n=30,fin=false;
+ const def=o.def,defBtn=d.querySelector(`[data-a="${def?'ok':'no'}"]`)||d.querySelector('[data-a="ok"]'),base=defBtn.textContent;defBtn.style.outline='3px solid #f59e0b';
+ const end=v=>{if(fin)return;fin=true;clearInterval(t);d.remove();res(v)};
+ const val=k=>o.kind==='text'?(k==='ok'?inp.value:null):o.kind==='alert'?undefined:k==='ok';
+ d.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>end(val(b.dataset.a)));
+ d.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')end(val('ok'));if(e.key==='Escape')end(val(o.kind==='alert'?'ok':'no'))});if(!inp)setTimeout(()=>defBtn.focus(),30);
+ const st=d.querySelector('.asks');const t=setInterval(()=>{n--;defBtn.textContent=`${base} (${n})`;st.textContent=`${n} sn içinde yanıt verilmezse "${base}" seçilecek.`;if(n<=0){(typeof wdLog==='function'&&wdLog)&&wdLog(`yanıtsız uyarı → varsayılan "${base}": ${String(o.msg).slice(0,80)}`);end(o.kind==='text'?null:o.kind==='alert'?undefined:!!def)}},1000);
+ defBtn.textContent=`${base} (30)`;st.textContent=`30 sn içinde yanıt verilmezse "${base}" seçilecek.`})}
+async function askYN(msg){return askBox({msg,kind:'yn',def:!ASK_NO.test(String(msg))})}
+async function askText(msg,val){return askBox({msg,kind:'text',val,def:false,ok:'Tamam',no:'İptal'})}
+window.alert=msg=>{askBox({msg:String(msg??''),kind:'alert',def:true});};
+</script>
+<script>
+// =====================================================================
+// Ön İşleyici r49 — ana kodla uyum: alfabetik sıra + kaldığı harften devam + kesintisiz tur,
+//   motor sürümü (eski arşivi yeni motorla arka planda yeniden hazırlama), 📥 Sipariş kutusu (ana kodun eksik veri / karantina listesi)
+// =====================================================================
+const ENGINE=49,ENGBATCH=150;
+const posKey=()=>'yb_on_pos:'+(ROOT&&ROOT.name||'');
+function ppOrder(L){const C=new Intl.Collator('tr',{sensitivity:'base',numeric:true});const A=[...L].sort((a,b)=>C.compare(a.rel,b.rel));let pos='';try{pos=localStorage.getItem(posKey())||''}catch(e){}if(!pos)return A;const i=A.findIndex(x=>C.compare(x.rel,pos)>0);return i>0?[...A.slice(i),...A.slice(0,i)]:A}
+// her dosya bitince konum + motor sürümü
+{const _po=processOne;processOne=async function(x,ph){
+ if(x.h===undefined&&!x._sip&&!x._eng){try{x.h=await qhash(x.f)}catch(e){x.h=null}const o=x.h&&window._HM&&window._HM.get(x.h);
+  if(o){IDX[x.rel]={...o,s:x.s,h:x.h,dupOf:1,at:Date.now()};SHARE.own[x.rel]=IDX[x.rel];log(x.rel,null,0,'✓ aynı içerikli dosya daha önce hazırlanmış — yeniden kullanıldı','ok');DONE++;LASTP=Date.now();return}
+  if(x.h&&window._MF&&window._MF.has(x.h)&&$('#skipmain').checked){log(x.rel,null,0,'ana kod bu içeriği zaten almış — atlandı','ok');DONE++;LASTP=Date.now();return}}
+ const r=await _po(x,ph);try{if(IDX[x.rel]){IDX[x.rel].eng=ENGINE}if(ph===1&&!x._eng&&!x._sip)localStorage.setItem(posKey(),x.rel)}catch(e){}if(x._eng||x._sip)SIPOUT.push(x.rel);return r}}
+// sipariş / yeniden hazırlama çıktıları: ana kod _hazir/_siparis.json'u okuyup bu dosyaları zorla içe alır
+let SIPOUT=[];
+async function sipFlush(kind,note){if(!SIPOUT.length||!OUT)return;const L=SIPOUT.splice(0);let j=null;try{j=await rdJson(OUT,'_siparis.json')}catch(e){}j=j&&Array.isArray(j.items)?j:{items:[]};const at=Date.now();
+ for(const rel of L){const o=IDX[rel];if(!o)continue;j.items.push({rel,at,kind,note:note||'',out:o.out||null,multi:o.multi?o.multi.map(m=>m.out):null})}j.items=j.items.filter(x=>at-x.at<14*864e5).slice(-5000);j.at=at;j.pool=ROOT&&ROOT.name;
+ await writeOut('_siparis.json',j);ortSay({t:'siparis',from:'on',n:L.length,at})}
+// ---- sıralama, kesintisiz tur ve eski arşiv yeniden hazırlama: run() içine ----
+// (aşağıdaki run sarmalayıcı: biten turdan sonra konumu sıfırlar, eski motorla hazırlanmışları sıradaki boşlukta yeniler, sürekli modda yeniden başlar)
+{const _run=run;run=async function(retryAll){const was=RUN;await _run(retryAll);if(was||!ROOT)return;
+ if(!STOP&&!RELOAD){try{localStorage.removeItem(posKey());localStorage.setItem('yb_on_lap:'+ROOT.name,String(1+(+localStorage.getItem('yb_on_lap:'+ROOT.name)||0)))}catch(e){}
+  if($('#reeng')&&$('#reeng').checked)await engPass();
+  if($('#nonstop2')&&$('#nonstop2').checked){clearTimeout(window._nsT);window._nsT=setTimeout(()=>{if(!RUN&&!STOP)run(false)},60e3);$('#st').insertAdjacentHTML('beforeend',' · <span class="muted">♾ 1 dk sonra havuz baştan (A→Z) yeniden taranacak</span>')}}}}
+async function engPass(){if(RUN||!ROOT||!OUT)return;const all=[];await walk(ROOT,'',all);const old=all.filter(x=>{const o=IDX[x.rel];return o&&o.s===x.s&&!o.ekg&&!o.dupOf&&(o.eng||0)<ENGINE});$('#engn')&&($('#engn').textContent=old.length);if(!old.length)return;
+ const L=ppOrder(old).slice(0,ENGBATCH);L.forEach(x=>x._eng=1);RUN=true;STOP=false;$('#go').style.display='none';$('#stop').style.display='';$('#stop').disabled=false;
+ try{let i=0;const run2=new Set();while((i<L.length||run2.size)&&!STOP&&!RELOAD){while(run2.size<Math.max(1,Math.ceil(K()/2))&&i<L.length&&!STOP){const x=L[i++];const pr=processOne(x,1).catch(e=>console.error(e)).finally(()=>run2.delete(pr));run2.add(pr)}$('#st').textContent=`🔄 Eski arşiv yeni motorla yeniden hazırlanıyor (sürüm ${ENGINE}) · ${i}/${L.length} · kalan eski: ${old.length-i}`;if(run2.size)await Promise.race(run2)}
+  await saveIdx();await sipFlush('motor',`motor sürümü ${ENGINE}`);log('—',null,0,`🔄 ${i} eski hazır veri yeni motorla yenilendi — ana koda bildirildi`,'ok')}
+ finally{RUN=false;$('#go').style.display='';$('#stop').style.display='none'}}
+// ---- 📥 Sipariş: ana koddan kopyalanan liste ----
+function sipParse(t){const H=[],F=[];let tur='';String(t||'').split(/\r?\n/).forEach(l=>{l=l.trim();if(!l)return;let m;if(m=/^#\s*tür\s*:\s*(.*)$/i.exec(l)){tur=m[1];return}if(l[0]==='#')return;const p=l.split('|');if(p[0]==='H')H.push({no:p[1]||'',prot:(p[2]||'').split(/[,; ]+/).filter(Boolean),eksik:p.slice(3).join('|')});else if(p[0]==='F')F.push({name:p[1]||'',size:+p[2]||0,path:p.slice(3).join('|')});else if(/^\d{5,}$/.test(l))H.push({no:l,prot:[],eksik:''})});return{H,F,tur}}
+async function sipRun(){const O=sipParse($('#sipt').value);if(!O.H.length&&!O.F.length)return alert('Sipariş metninde H| ya da F| satırı yok. Ana kodda “📋 … Ön İşleyici’ye gönder” düğmesiyle kopyalanan metni yapıştırın.');
+ if(!ROOT)return alert('Önce havuz klasörünü seçin.');if(!await openRoot(ROOT,true))return alert('Havuz klasörü erişim onayı verilmedi.');
+ const st=$('#sips');st.textContent='⏳ Havuz taranıyor…';while(RUN){st.textContent='⏳ Süren işlemin bitmesi bekleniyor…';STOP=true;await sleep(1500)}STOP=false;
+ const all=[];await walk(ROOT,'',all);const byNS=new Map(all.map(x=>[x.f.name+'|'+x.f.size,x]));const pick=new Map();
+ for(const f of O.F){let x=byNS.get(f.name+'|'+f.size)||(f.path&&all.find(y=>f.path.endsWith(y.rel)||y.rel.endsWith(f.path.split('/').slice(1).join('/'))))||all.find(y=>y.f.name===f.name);if(x)pick.set(x.rel,x)}
+ for(const h of O.H){const keys=[h.no,...h.prot].filter(k=>k&&k.length>=4);if(!keys.length)continue;all.forEach(y=>{if(keys.some(k=>y.rel.includes(k)))pick.set(y.rel,y)})}
+ const L=[...pick.values()];const miss=O.H.filter(h=>![h.no,...h.prot].some(k=>k&&L.some(y=>y.rel.includes(k)))).length;
+ st.innerHTML=`🔎 ${L.length} dosya bulundu${miss?` · <span class="wa">${miss} hasta için havuzda dosya adı eşleşmedi (dosya adında hasta no geçmiyor olabilir)</span>`:''}`;if(!L.length)return;
+ L.forEach(x=>{delete IDX[x.rel];delete SK[x.rel];x._sip=1});RUN=true;$('#go').style.display='none';$('#stop').style.display='';$('#stop').disabled=false;let i=0;
+ try{const run2=new Set();while((i<L.length||run2.size)&&!STOP){while(run2.size<Math.max(1,K())&&i<L.length&&!STOP){const x=L[i++];const pr=processOne(x,2).catch(e=>console.error(e)).finally(()=>run2.delete(pr));run2.add(pr)}st.textContent=`📥 Sipariş işleniyor (zorla yeniden okuma${$('#ocr').checked?' + OCR':''}) · ${i}/${L.length}`;if(run2.size)await Promise.race(run2)}
+  await saveIdx();await sipFlush('siparis',O.tur);st.innerHTML=`<span class="ok">✓ Sipariş tamam</span> — ${L.length} dosya yeniden hazırlandı ve ana koda bildirildi. Ana kod açıksa birkaç saniye içinde arşive yükler; kapalıysa açıldığında yükler.`}
+ finally{RUN=false;$('#go').style.display='';$('#stop').style.display='none'}}
+// ---- arayüz ----
+(()=>{const run=$('#go').closest('.card');const r=run.querySelector('.row');r.insertAdjacentHTML('beforeend',`<label class="sm" title="Bir tur bitince 1 dk sonra havuz A→Z yeniden taranır"><input type="checkbox" id="nonstop2"> ♾ Sürekli tara (bitince baştan)</label><label class="sm" title="Daha eski bir Ön İşleyici sürümüyle hazırlanmış veriler boş zamanlarda (her turda en çok ${ENGBATCH} dosya) yeni motorla yeniden hazırlanır ve ana koda bildirilir"><input type="checkbox" id="reeng"> 🔄 Eski arşivi yeni motorla yenile <b id="engn"></b></label>`);
+ const sv=(id,def)=>{const e=$('#'+id);try{const v=localStorage.getItem('yb_'+id);e.checked=v==null?def:v==='1'}catch(x){e.checked=def}e.onchange=()=>{try{localStorage.setItem('yb_'+id,e.checked?'1':'0')}catch(x){}}};sv('nonstop2',true);sv('reeng',true);
+ const pos=(()=>{try{return localStorage.getItem(posKey())}catch(e){return''}})();
+ run.insertAdjacentHTML('afterend',`<div class="card" id="sipc"><h3>📥 Sipariş — ana koddan gelen liste</h3>
+ <div class="sm muted">YB Hasta Otomasyon’da <b>“📋 Eksik verili hastaları Ön İşleyici’ye gönder”</b> (çalışma sayfası), <b>“📋 Karantina listesini kopyala”</b> (Bekçi kartı) ya da Skorlama’daki <b>“🔁 Eksik skor parametreleri…”</b> düğmesiyle kopyalanan metni buraya yapıştırın. Ön İşleyici havuzda bu hastaların / dosyaların PDF’lerini bulur, <b>zorla yeniden okur</b> (gerekirse OCR), hazır veriyi arşivin <b>_hazir</b> klasörüne yazar ve ana koda bildirir; ana kod bunları arşive kendiliğinden yükler.</div>
+ <textarea id="sipt" rows="5" style="width:100%;margin-top:6px;font-family:monospace;font-size:12px" placeholder="#YBSIPARIS v1&#10;#tür: …&#10;H|hastaNo|protokolNo|eksik&#10;F|dosya.pdf|boyut|yol"></textarea>
+ <div class="row" style="margin-top:6px"><button class="btn" id="sipgo">▶ Siparişi işle</button><button class="btn g" id="sippaste">📋 Panodan yapıştır</button><span id="sips" class="sm"></span></div></div>`);
+ $('#sipgo').onclick=()=>sipRun().catch(e=>{$('#sips').innerHTML='<span class="er">'+esc(e.message)+'</span>'});
+ $('#sippaste').onclick=async()=>{try{$('#sipt').value=await navigator.clipboard.readText()}catch(e){alert('Pano okunamadı — Ctrl+V ile yapıştırın.')}};
+ $('#st').insertAdjacentHTML('afterend',`<div class="sm muted" id="posinf">🔤 Dosyalar <b>alfabetik sırayla (A→Z)</b> işlenir; kapatılıp açılınca kaldığı yerden devam eder, bitince baştan başlar.${pos?` Son konum: <b>${esc(pos.split('/').pop())}</b>`:''}</div>`);
+ const bag=$('#bag');if(bag)bag.insertAdjacentHTML('beforeend',`<div class="muted" style="margin-top:4px">☁ <b>Google Drive:</b> Drive masaüstü uygulaması kuruluysa havuz/arşiv klasörü olarak <b>G:\\Drive’ım\\…</b> (ya da Drive’ın atadığı sürücü harfi) altındaki bir klasörü seçebilirsiniz; tarayıcı web üzerindeki Drive’a doğrudan erişemez.</div>`)})();
+// ana kod tarafından gelen sipariş (aynı tarayıcıda açıksa doğrudan)
+ORT.ls.add(m=>{if(m&&m.t==='siparis-gonder'&&m.text&&$('#sipt')){$('#sipt').value=m.text;$('#sips').innerHTML='<span class="ok">Ana koddan sipariş geldi</span> — işleniyor…';sipRun().catch(e=>console.warn(e))}});
+</script>
+<script>
+// =====================================================================
+// Ön İşleyici r50 — 📊 Ayrıntılı gösterge: havuzda kaç hasta / PDF / TXT, hazırlanan, ana kodun aldığı, kalan, ortalama ve anlık hız, bitiş
+// =====================================================================
+const GS2={ev:[],t0:0,ALL:null};
+{const _w=walk;walk=async function(d,base,out){const r=await _w(d,base,out);if(d===ROOT&&base==='')GS2.ALL=out;return r}}
+{const _po=processOne;processOne=async function(x,ph){const t=Date.now();const r=await _po(x,ph);const o=IDX[x.rel];GS2.ev.push({t:Date.now(),b:x.f.size,np:o&&o.np||0,ok:!!(o&&o.s===x.s),ms:Date.now()-t});if(GS2.ev.length>5000)GS2.ev.splice(0,1000);return r}}
+{const _r=run;run=async function(a){if(!RUN)GS2.t0=Date.now();return _r(a)}}
+const g2Key=p=>{const n=String(p||'').split('/').pop().replace(/\.(pdf|txt)$/i,'');let m=/(?:^|[^0-9])(\d{6,11})(?:[^0-9]|$)/.exec(n);if(m)return m[1];return n.toLocaleLowerCase('tr').split(/[_\-\s]+(?:epikriz|seyir|gözlem|gozlem|e-?dosya|edosya|lab|ekg|ecg|konsült|konsult|rapor|\d)/i)[0].trim()||n};
+const g2N=n=>(n||0).toLocaleString('tr-TR');const g2Eta=m=>m==null?'—':m<1?'< 1 dk':m<60?m+' dk':m<1440?Math.floor(m/60)+' sa '+(m%60)+' dk':Math.floor(m/1440)+' gün '+Math.floor(m%1440/60)+' sa';
+const g2T=(t,v,s,c)=>`<div style="background:${c||'#f8fafc'};border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;min-width:118px;flex:1"><div style="font-size:10.5px;color:#64748b;text-transform:uppercase">${t}</div><div style="font-size:19px;font-weight:800">${v}</div>${s?`<div style="font-size:11px;color:#475569">${s}</div>`:''}</div>`;
+const g2B=(a,b,c)=>{const p=b?Math.min(100,Math.round(100*a/b)):0;return `<div style="height:10px;background:#e2e8f0;border-radius:6px;overflow:hidden;margin:3px 0"><i style="display:block;height:100%;width:${p}%;background:${c||'#0f766e'}"></i></div><small class="muted">%${p}</small>`};
+let G2MAIN={at:0,S:{},T:{}};
+async function g2Main(){if(!KAYIT||Date.now()-G2MAIN.at<120e3)return G2MAIN;G2MAIN.at=Date.now();try{const sg=await ortJson(KAYIT,'cfg/poolSig.gz'),td=await ortJson(KAYIT,'cfg/txtDone.gz');G2MAIN.S=sg&&sg.v||{};G2MAIN.T=td&&td.v||{}}catch(e){}return G2MAIN}
+async function g2HTML(){const A=GS2.ALL;if(!A)return '<div class="muted">Henüz havuz taranmadı — “▶ Çalıştır”a basınca göstergeler dolar.</div>';const M=await g2Main();
+ const o={pdf:0,txt:0,mb:0,hz:0,hzMB:0,main:0,ekg:0,sk:0,skF:0,rem:0,remMB:0,pk:new Set(),pkDone:new Set(),pkRem:new Set(),pages:0,txtPat:0};
+ for(const x of A){/\.pdf$/i.test(x.rel)?o.pdf++:o.txt++;o.mb+=x.f.size;const k=g2Key(x.rel);const I=IDX[x.rel]||(typeof ODX!=="undefined"&&ODX[x.rel]);
+  if(I&&I.s===x.s){if(I.ekg)o.ekg++;else{o.hz++;o.hzMB+=x.f.size;o.pages+=I.np||0;if(I.multi){o.txtPat+=I.multi.length;I.multi.forEach(m=>m.id&&o.pkDone.add(String(m.id)))}}o.pkDone.add(k);o.pk.add(k);if(I.multi)I.multi.forEach(m=>m.id&&o.pk.add(String(m.id)))}
+  else if(M.S[ROOT.name+'/'+x.rel]===x.s||M.T[x.f.name+'|'+x.f.size]){o.main++;o.pkDone.add(k);o.pk.add(k)}
+  else if(SK[x.rel]&&SK[x.rel].s===x.s){o.sk++;if(SK[x.rel].final)o.skF++;o.pk.add(k)}
+  else{o.rem++;o.remMB+=x.f.size;o.pk.add(k);o.pkRem.add(k)}}
+ const now=Date.now(),E=GS2.ev;const w=ms=>E.filter(e=>now-e.t<=ms);const w1=w(60e3),w5=w(300e3);const sm=GS2.t0?(now-GS2.t0)/60e3:0;const sinceN=E.filter(e=>e.t>=GS2.t0).length;
+ const sp5=Math.max(1/6,Math.min(5,sm||5)),sp1=Math.max(1/6,Math.min(1,sm||1));const cur=w1.length/sp1,avg=sm>0.2?sinceN/sm:0,r5=w5.length/sp5,rate=cur||r5||avg;const eta=rate?Math.ceil(o.rem/rate):null;const pgm=w5.reduce((a,e)=>a+e.np,0)/sp5,mbm=w5.reduce((a,e)=>a+e.b,0)/sp5/1048576;
+ const tot=A.length,done=o.hz+o.main+o.ekg;const avgMs=w5.length?Math.round(w5.reduce((a,e)=>a+e.ms,0)/w5.length/100)/10:null;
+ return `<div style="display:flex;flex-wrap:wrap;gap:8px">
+  ${g2T('Havuzdaki dosya',g2N(tot),`PDF ${g2N(o.pdf)} · TXT ${g2N(o.txt)} · ${(o.mb/1048576).toFixed(0)} MB`)}
+  ${g2T('Havuzdaki hasta (tahmini)',g2N(o.pk.size),`TXT raporlarından ayrılan: ${g2N(o.txtPat)}`)}
+  ${g2T('Hazırlanan dosya',g2N(o.hz),`${g2N(o.pages)} sayfa · ${(o.hzMB/1048576).toFixed(0)} MB`,'#f0fdf4')}
+  ${g2T('Ana kodun aldığı',g2N(o.main),'hazırlamaya gerek yok','#f0fdfa')}
+  ${g2T('EKG',g2N(o.ekg),'ana koda PDF olarak bırakıldı','#f5f3ff')}
+  ${g2T('Kalan dosya',g2N(o.rem),`${(o.remMB/1048576).toFixed(0)} MB`,'#fff7ed')}
+  ${g2T('Kalan hasta',g2N(o.pkRem.size),'tahmini','#fff7ed')}
+  ${g2T('Takılan / karantina',g2N(o.sk),`kesin okunamayan ${g2N(o.skF)}`,'#fef2f2')}
+ </div>
+ <div style="margin-top:8px"><b>Dosya ilerlemesi</b> — ${g2N(done)} / ${g2N(tot)} ${g2B(done,tot)}</div>
+ <div><b>Hasta ilerlemesi</b> — ${g2N(o.pk.size-o.pkRem.size)} / ${g2N(o.pk.size)} ${g2B(o.pk.size-o.pkRem.size,o.pk.size,'#2563eb')}</div>
+ <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">
+  ${g2T('Anlık hız',cur.toFixed(1),'dosya / dk (son 1 dk)','#ecfeff')}
+  ${g2T('Son 5 dk',r5.toFixed(1),`dosya/dk · ${pgm.toFixed(0)} sayfa/dk · ${mbm.toFixed(1)} MB/dk`,'#ecfeff')}
+  ${g2T('Ortalama hız',avg?avg.toFixed(1):'—','bu çalıştırmadan beri','#ecfeff')}
+  ${g2T('Dosya başına',avgMs!=null?avgMs+' sn':'—','son 5 dk ortalama okuma','#ecfeff')}
+  ${g2T('Tahmini bitiş',o.rem?g2Eta(eta):'✓ tamam',eta!=null?new Date(now+eta*60e3).toLocaleString('tr-TR').slice(0,16):'','#ecfeff')}
+  ${g2T('Durum',RUN?'▶ Çalışıyor':'⏸ Beklemede',`${K()} motor${ENG.size?` · ${ENG.size} dosya okunuyor`:''}${SHARE.on&&SHARE.peers.length?` · ${SHARE.peers.length} ortak`:''}`,RUN?'#dcfce7':'#f1f5f9')}
+ </div><div class="sm muted" style="margin-top:6px">Hasta sayısı dosya adlarındaki hasta numarasına (yoksa ada) göre tahmin edilir; TXT raporlarından ayrılan hastalar da sayılır.</div>`}
+(()=>{const c=$('#go').closest('.card');c.insertAdjacentHTML('afterend','<div class="card" id="g2c"><h3>📊 Ayrıntılı gösterge <span class="sm muted" id="g2u"></span></h3><div id="g2b">⏳</div></div>');
+ (async()=>{for(;;){try{$('#g2b').innerHTML=await g2HTML();$('#g2u').textContent='· '+new Date().toLocaleTimeString('tr-TR')}catch(e){console.warn('gösterge',e)}await sleep(3000)}})()})();
+</script>
+<script>
+// =====================================================================
+// Ön İşleyici r51 — DÜZELTME: eski sürümün (v4 vb.) havuz/_ybhazir çıktısı
+//  Önceden klasör açılırken TÜM eski hazır dosyalar tek tek arşive kopyalanıyor, bu bitmeden (binlerce dosyada saatler)
+//  hiçbir şey başlamıyordu → "Çalıştır"a basınca öyle kalıyordu. Artık: eski çıktı anında "hazır" sayılır (yeniden okunmaz),
+//  kopyalama arka planda, ilerleme gösterilerek ve parça parça kaydedilerek yapılır; işleme hemen başlar.
+// =====================================================================
+let ODX={},ODIR=null;const MIG={run:false,n:0,tot:0,err:0};
+async function odLoad(){ODX={};ODIR=null;let od;try{od=await ROOT.getDirectoryHandle(OUTDIR)}catch(e){return}const j=await rdJson(od,'_index.json');if(!j||!j.files)return;ODIR=od;
+ for(const [rel,o] of Object.entries(j.files)){if(IDX[rel]&&IDX[rel].s===o.s)continue;ODX[rel]=o}MIG.tot=Object.keys(ODX).length;migUi()}
+function migUi(){let e=document.getElementById('migst');if(!MIG.tot||!Object.keys(ODX).length){if(e)e.remove();return}if(!e){const s=$('#st');if(!s)return;e=document.createElement('div');e.id='migst';e.className='sm';e.style.cssText='margin-top:4px;padding:5px 9px;background:#fefce8;border:1px solid #fde68a;border-radius:8px';s.after(e)}
+ e.innerHTML=`📦 Eski sürümün hazır verisi (havuz/_ybhazir) arşive taşınıyor: <b>${MIG.n}</b> / ${MIG.tot}${MIG.err?` · ${MIG.err} dosya taşınamadı`:''} — bu dosyalar yeniden okunmaz, işleme beklemeden sürer.`}
+async function migrateBg(){if(MIG.run||!ODIR||!OUT)return;MIG.run=true;MIG.n=0;MIG.err=0;const L=Object.entries(ODX);let i=0,last=Date.now();
+ const one=async([rel,o])=>{const outs=o.out?[o.out]:o.multi?o.multi.map(m=>m.out):[];let ok=true;for(const nm of outs){try{const f=await (await ODIR.getFileHandle(nm)).getFile();const fh=await OUT.getFileHandle(nm,{create:true});const w=await fh.createWritable();try{await w.write(f&&f.__lazy?await f.real():f);await w.close()}catch(e){try{await w.abort()}catch(_){}throw e}}catch(e){ok=false;break}}
+  if(ok&&(!IDX[rel]||IDX[rel].s!==o.s)){IDX[rel]={...o,eng:o.eng||0};SHARE.own[rel]=IDX[rel]}if(ok)delete ODX[rel];else MIG.err++;MIG.n++};
+ try{const act=new Set();while(i<L.length||act.size){while(act.size<4&&i<L.length){const pr=one(L[i++]).catch(()=>{MIG.err++}).finally(()=>act.delete(pr));act.add(pr)}if(act.size)await Promise.race(act);
+   if(Date.now()-last>4000){last=Date.now();LASTP=Date.now();migUi();try{await writeOut('_index.json',{fmt:FMT,at:Date.now(),pool:ROOT.name,files:IDX})}catch(e){}await sleep(0)}}
+  await writeOut('_index.json',{fmt:FMT,at:Date.now(),pool:ROOT.name,files:IDX});if(MIG.n-MIG.err>0)log('—',null,0,`📦 eski sürümün ${MIG.n-MIG.err} dosyalık hazır verisi arşive taşındı — yeniden okunmadı`,'ok');ortSay({t:'hazir',n:Object.keys(IDX).length,pool:ROOT.name,run:RUN})}
+ finally{MIG.run=false;migUi()}}
+</script>
+<script>
+const DGAPP='YB Ön İşleyici',DGKEY='dg_on';
+// =====================================================================
+// 🧰 İŞLEM VE HATA KUTUSU — sayfanın altında: her işlem, uyarı ve hata kaydedilir; "🩺 Tanılama" klasör izinlerini,
+//   okuma / yazma denemesini, tarayıcı ve bellek durumunu sınar, çözüm önerisi yazar; rapor kopyalanır / indirilir
+//   (rapor dışarı verilirken dosya adları ve uzun numaralar maskelenir — KVKK)
+// =====================================================================
+const DG={L:[],open:false,err:0,warn:0,ops:0,seen:new Map()};
+const dgNow=()=>new Date().toLocaleTimeString('tr-TR');
+const dgMask=s=>String(s??'').replace(/[^\/\\|"'\n]*\.(pdf|txt|ybj|json|jpe?g|png|xlsx?)\b/gi,'‹dosya›.$1').replace(/\d{6,}/g,'######');
+const DGX=[[/NotAllowedError|not allowed by the user agent|request is not allowed/i,'Klasöre bu işlem için izin yok. Olası nedenler: (1) erişim onayı verilmedi / kalktı → "🔓 Erişimi yenile"; (2) klasör SALT OKUNUR (ağ paylaşımında yazma yetkiniz yok, Google Drive\'da yalnız "görüntüleyen"siniz, USB yazma korumalı); (3) Windows\'un korumalı bir klasörü (C:\\, Program Files, AppData…) seçildi → Belgeler / Masaüstü / ağ klasörü altında yeni bir klasör seçin; (4) dosya başka program tarafından kilitli.'],
+ [/NotFoundError|could not be found|not found/i,'Klasör / dosya bulunamadı: taşınmış, adı değişmiş, silinmiş ya da USB / ağ sürücüsü bağlı değil. Klasörü yeniden seçin.'],
+ [/SecurityError|user activation|user gesture/i,'Tarayıcı bu adım için bir kullanıcı tıklaması istiyor: sayfada herhangi bir yere tıklayın ya da düğmeye yeniden basın.'],
+ [/QuotaExceeded|disk (is )?full|no space/i,'Disk / tarayıcı depolama alanı dolu. Diskte yer açın.'],
+ [/InvalidStateError|modified|state cached/i,'Dosya okunurken değişti (eşitleme / başka program yazıyor). İşlem kendiliğinden yeniden denenir.'],
+ [/TypeMismatch/i,'Aynı adda dosya / klasör çakışması var.'],
+ [/NoModificationAllowed/i,'Dosya şu an kilitli (başka sekme / program yazıyor).'],
+ [/Failed to fetch|NetworkError|net::/i,'Ağ / internet erişimi yok (taşınabilir sürümde kütüphaneler yereldir; tarayıcıda dosyadan açıldıysa CDN gerekir).'],
+ [/pdfjsLib|pdf\.js/i,'PDF okuma kütüphanesi yüklenemedi (internet / CDN engelli). Taşınabilir sürümü kullanın.'],
+ [/Tesseract|OCR motoru/i,'OCR motoru yüklenemedi (internet / CDN engelli). Taşınabilir sürümü kullanın ya da OCR\'ı kapatın.']];
+const dgHint=s=>{for(const [re,t] of DGX)if(re.test(s))return t;return''};
+function dg(type,msg,det){msg=String(msg??'');const k=type+'|'+msg.slice(0,160);const now=Date.now();const p=DG.seen.get(k);if(p&&now-p.t<4000){p.n++;p.t=now;dgSched();return}
+ const e={t:dgNow(),ts:now,type,msg:msg.slice(0,600),det:det?String(det).slice(0,1500):'',hint:type==='hata'||type==='uyarı'?dgHint(msg+' '+(det||'')):'',n:1};DG.seen.set(k,e);if(DG.seen.size>500)DG.seen.clear();
+ DG.L.unshift(e);if(DG.L.length>400)DG.L.length=400;if(type==='hata')DG.err++;else if(type==='uyarı')DG.warn++;else DG.ops++;dgSched();if(type==='hata'&&DG.autoOpen!==false&&!DG.open&&e.hint)dgToggle(true)}
+try{const o=JSON.parse(sessionStorage.getItem(DGKEY)||'[]');if(Array.isArray(o)){DG.L=o.map(x=>({...x,eski:1}))}}catch(e){}
+window.addEventListener('error',e=>{if(!e||!e.message||/ResizeObserver/.test(e.message))return;dg('hata',e.message,(e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')+(e.error&&e.error.stack?'\n'+e.error.stack:''))});
+window.addEventListener('unhandledrejection',e=>{const r=e.reason;if(!r)return;if(r.name==='AbortError')return;dg('hata',(r.name?r.name+': ':'')+(r.message||String(r)),r.stack||'')});
+{const ce=console.error.bind(console),cw=console.warn.bind(console);const f=a=>a.map(x=>x instanceof Error?(x.name+': '+x.message):typeof x==='object'?(()=>{try{return JSON.stringify(x).slice(0,300)}catch(_){return String(x)}})():String(x)).join(' ');
+ console.error=(...a)=>{ce(...a);try{dg('hata',f(a),(a.find(x=>x&&x.stack)||{}).stack||'')}catch(e){}};console.warn=(...a)=>{cw(...a);try{if(/wakeLock|preload|deprecated/i.test(f(a)))return;dg('uyarı',f(a),(a.find(x=>x&&x.stack)||{}).stack||'')}catch(e){}}}
+const dgEsc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let DGF='hepsi';
+function dgUi(){let b=document.getElementById('dgbox');if(!b){if(!document.body)return;b=document.createElement('div');b.id='dgbox';b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:3500;font:12px system-ui,Segoe UI,Arial;box-shadow:0 -4px 16px rgba(0,0,0,.18)';document.body.appendChild(b);document.body.style.paddingBottom='34px'}
+ const L=DG.L.filter(e=>DGF==='hepsi'||e.type===DGF);const col={hata:'#b42318',uyarı:'#a15c07',işlem:'#0f766e'};
+ b.innerHTML=`<div style="display:flex;align-items:center;gap:10px;background:#0f172a;color:#e2e8f0;padding:6px 12px;cursor:pointer" id="dghd"><b>🧰 İşlem ve hata kutusu</b><span>işlem <b>${DG.ops}</b></span><span style="color:#fbbf24">uyarı <b>${DG.warn}</b></span><span style="color:${DG.err?'#f87171':'#e2e8f0'}">hata <b>${DG.err}</b></span>${DG.L[0]?`<span style="flex:1;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">son: ${dgEsc(DG.L[0].t)} ${dgEsc(DG.L[0].msg.slice(0,140))}</span>`:'<span style="flex:1"></span>'}<span>${DG.open?'▼':'▲'}</span></div>
+ ${DG.open?`<div style="background:#fff;max-height:42vh;display:flex;flex-direction:column"><div style="display:flex;gap:6px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid #e2e8f0;align-items:center">${['hepsi','hata','uyarı','işlem'].map(k=>`<button data-dgf="${k}" style="border:1px solid #cbd5e1;border-radius:6px;padding:2px 9px;background:${DGF===k?'#0f172a;color:#fff':'#fff'};cursor:pointer">${k}</button>`).join('')}<span style="flex:1"></span><button id="dgdiag" style="border:0;border-radius:6px;padding:4px 10px;background:#0e7490;color:#fff;cursor:pointer">🩺 Tanılama (sorunu bul)</button><button id="dgcp" style="border:1px solid #0e7490;border-radius:6px;padding:3px 9px;background:#fff;color:#0e7490;cursor:pointer">📋 Raporu kopyala</button><button id="dgdl" style="border:1px solid #0e7490;border-radius:6px;padding:3px 9px;background:#fff;color:#0e7490;cursor:pointer">💾 Rapor (TXT)</button><button id="dgcl" style="border:1px solid #cbd5e1;border-radius:6px;padding:3px 9px;background:#fff;cursor:pointer">Temizle</button></div>
+  <div style="overflow:auto;flex:1"><table style="width:100%;border-collapse:collapse">${L.slice(0,250).map(e=>`<tr style="border-bottom:1px solid #f1f5f9;${e.eski?'opacity:.6':''}"><td style="padding:3px 8px;white-space:nowrap;color:#64748b;vertical-align:top">${dgEsc(e.t)}</td><td style="padding:3px 6px;color:${col[e.type]||'#334155'};font-weight:700;vertical-align:top">${e.type}${e.n>1?' ×'+e.n:''}</td><td style="padding:3px 8px">${dgEsc(e.msg)}${e.hint?`<div style="margin-top:2px;background:#fff7ed;border-left:3px solid #f59e0b;padding:3px 7px;color:#7c2d12">💡 ${dgEsc(e.hint)}</div>`:''}${e.det?`<details><summary style="cursor:pointer;color:#64748b">ayrıntı</summary><pre style="white-space:pre-wrap;margin:2px 0;font-size:11px;color:#475569">${dgEsc(e.det)}</pre></details>`:''}</td></tr>`).join('')||'<tr><td style="padding:10px;color:#64748b">Kayıt yok.</td></tr>'}</table></div></div>`:''}`;
+ b.querySelector('#dghd').onclick=()=>dgToggle();if(!DG.open)return;b.querySelectorAll('[data-dgf]').forEach(x=>x.onclick=()=>{DGF=x.dataset.dgf;dgUi()});
+ b.querySelector('#dgdiag').onclick=()=>dgDiag().catch(e=>dg('hata','Tanılama çalışmadı: '+e.message));b.querySelector('#dgcp').onclick=async()=>{const t=await dgReport();try{await navigator.clipboard.writeText(t);dg('işlem','Rapor panoya kopyalandı (dosya adları ve uzun numaralar maskelendi)')}catch(e){const w=window.open('','_blank');if(w){w.document.write('<pre>'+dgEsc(t)+'</pre>')}}};
+ b.querySelector('#dgdl').onclick=async()=>{const t=await dgReport();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/plain'}));a.download=`${DGAPP.replace(/\s+/g,'_')}_hata_raporu_${new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')}.txt`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)};
+ b.querySelector('#dgcl').onclick=()=>{DG.L=[];DG.err=DG.warn=DG.ops=0;try{sessionStorage.removeItem(DGKEY)}catch(e){}dgUi()}}
+let _dgT=0;function dgSched(){if(_dgT)return;_dgT=setTimeout(()=>{_dgT=0;try{sessionStorage.setItem(DGKEY,JSON.stringify(DG.L.slice(0,150)))}catch(x){}dgUi()},400)}
+function dgToggle(v){DG.open=v==null?!DG.open:v;dgUi()}
+async function dgPermTest(label,h,write){const R={label,ok:true,lines:[],errs:[]};const say=(ok,t)=>{R.lines.push((ok?'✓ ':'✗ ')+t);if(!ok)R.ok=false};
+ if(!h){say(false,'seçilmemiş');R.hint=label+' seçilmemiş — ilgili “klasörü seç” düğmesiyle seçin (ya da “🔓 Erişimi yenile”).';return R}R.lines.push('ad: '+h.name+' ('+h.kind+')');
+ for(const m of ['read','readwrite']){try{say(true,`izin (${m}): ${await h.queryPermission({mode:m})}`)}catch(e){say(false,`izin sorgulanamadı (${m}): ${e.name}`)}}
+ try{let n=0;for await(const x of h.entries()){if(++n>=3)break}say(true,'okuma denemesi başarılı')}catch(e){say(false,`okuma denemesi: ${e.name}: ${e.message}`);R.errs.push(e)}
+ if(write){const nm='_yb_yazma_testi_'+Date.now()+'.tmp';try{const fh=await h.getFileHandle(nm,{create:true});const w=await fh.createWritable();await w.write('test');await w.close();const t=await (await fh.getFile()).text();await h.removeEntry(nm);say(t==='test','yazma / silme denemesi başarılı')}catch(e){say(false,`yazma denemesi: ${e.name}: ${e.message}`);R.errs.push(e);try{await h.removeEntry(nm)}catch(_){}}
+  for(const sd of (write===true?[]:write)){try{await h.getDirectoryHandle(sd,{create:true});say(true,`alt klasör "${sd}" açılabiliyor`)}catch(e){say(false,`alt klasör "${sd}": ${e.name}: ${e.message}`);R.errs.push(e)}}}
+ for(const e of R.errs){const x=dgHint(e.name+' '+e.message);if(x){R.hint=x;break}}return R}
+let DGLAST='';
+async function dgDiag(){dgToggle(true);dg('işlem','🩺 Tanılama başlatıldı');const o=[];const ua=navigator.userAgent;const br=(/Edg\/(\d+)/.exec(ua)&&'Edge '+/Edg\/(\d+)/.exec(ua)[1])||(/Chrome\/(\d+)/.exec(ua)&&'Chrome '+/Chrome\/(\d+)/.exec(ua)[1])||ua.slice(0,60);
+ o.push(`Program: ${DGAPP} · ${new Date().toLocaleString('tr-TR')}`);o.push(`Tarayıcı: ${br} · ${navigator.platform||''} · ${navigator.language}`);
+ o.push(`Açılış: ${location.protocol==='file:'?'dosyadan (file://)':location.origin}${window.YB_PORTABLE?' · TAŞINABİLİR sürüm':''} · güvenli bağlam: ${isSecureContext?'evet':'HAYIR'}`);
+ o.push(`Klasör erişim desteği (File System Access): ${window.showDirectoryPicker?'var':'YOK — Chrome / Edge kullanın'}`);
+ o.push(`İşlemci: ${navigator.hardwareConcurrency||'?'} çekirdek · bellek: ${navigator.deviceMemory||'?'} GB${performance.memory?` · sayfa belleği ${Math.round(performance.memory.usedJSHeapSize/1048576)}/${Math.round(performance.memory.jsHeapSizeLimit/1048576)} MB`:''}`);
+ try{const e=await navigator.storage.estimate();o.push(`Tarayıcı depolaması: ${Math.round((e.usage||0)/1048576)} MB kullanılıyor / ${Math.round((e.quota||0)/1048576)} MB kota · kalıcı: ${navigator.storage.persisted?await navigator.storage.persisted():'?'}`)}catch(e){}
+ o.push(`Kütüphaneler: pdf.js ${typeof pdfjsLib!=='undefined'?'yüklü':'YÜKLENEMEDİ'} · OCR ${window.Tesseract?'yüklü':'henüz yüklenmedi (gerekince yüklenir)'}`);
+ try{o.push(...(await DGSTATE()).map(x=>'Durum: '+x))}catch(e){}
+ o.push('','KLASÖR SINAMALARI');const H=await DGHANDLES();const hints=[];
+ let bad=0;for(const [lab,h,wr] of H){const R=await dgPermTest(lab,h,wr);if(!R.ok)bad++;o.push(`■ ${lab}: ${R.ok?'SORUNSUZ':'SORUN VAR'}`);R.lines.forEach(l=>o.push('   '+l));if(R.hint){o.push('   💡 '+R.hint);hints.push(R.hint)}}
+ const errs=DG.L.filter(e=>e.type==='hata'||(e.type==='uyarı'&&e.hint)).slice(0,15);o.push('','SON HATALAR / UYARILAR ('+DG.err+' hata, '+DG.warn+' uyarı)');errs.forEach(e=>o.push(`  ${e.t} ${e.msg}${e.hint?'\n     💡 '+e.hint:''}`));if(!errs.length)o.push('  yok');
+ o.push('','ÖNERİ');if(!hints.length&&!errs.length)o.push('  Belirgin bir sorun bulunmadı.');else{[...new Set([...hints,...errs.map(e=>e.hint).filter(Boolean)])].slice(0,6).forEach(h=>o.push('  • '+h))}
+ DGLAST=o.join('\n');dg(bad?'uyarı':'işlem','🩺 Tanılama bitti: '+(bad?bad+' klasörde sorun bulundu — ayrıntı ve öneri raporda':'klasörlerde sorun yok'),DGLAST);return DGLAST}
+async function dgReport(){if(!DGLAST)await dgDiag();const ops=DG.L.slice(0,120).map(e=>`${e.t} [${e.type}${e.n>1?' ×'+e.n:''}] ${e.msg}${e.hint?' | öneri: '+e.hint:''}${e.det&&e.type==='hata'?'\n      '+e.det.split('\n').slice(0,4).join('\n      '):''}`);
+ return dgMask(`${DGAPP} — İŞLEM VE HATA RAPORU\n${'='.repeat(60)}\n${DGLAST}\n\nSON İŞLEMLER / HATALAR\n${ops.join('\n')}\n\n(Not: dosya adları ve 6+ haneli numaralar KVKK gereği maskelendi.)`)}
+setTimeout(dgUi,300);
+
+let DGHANDLES=async()=>[['Havuz klasörü',ROOT,KAYIT?false:['_ybhazir']],['Arşiv kayıt klasörü',KAYIT,['_hazir']],['Hazır veri klasörü (çıktı)',OUT,true]];
+let DGSTATE=async()=>[`çalışıyor: ${RUN?'evet':'hayır'} · hazırlanmış: ${Object.keys(IDX).length} · takılan: ${Object.keys(SK).length}${typeof ODX!=='undefined'&&Object.keys(ODX).length?` · taşınacak eski çıktı: ${Object.keys(ODX).length}`:''}`,`ortak çalışma: ${SHARE.on?'açık':'kapalı'} · etkin ortak: ${SHARE.peers.length} · motor: ${K()}`,`durum yazısı: ${($('#st')||{}).textContent||''}`];
+// işlem günlüğü → kutu
+{const _l=log;log=function(rel,np,ms,res,cls){_l.apply(this,arguments);try{dg(cls==='er'?'hata':cls==='wa'?'uyarı':'işlem',(rel&&rel!=='—'?rel+' — ':'')+res)}catch(e){}}}
+// durum satırı değişimleri (özellikle hata mesajları)
+try{let last='';new MutationObserver(()=>{const s=$('#st');if(!s)return;const t=s.textContent.trim();if(!t||t===last)return;last=t;if(/^(1\. tur|2\. tur|Parmak izleri|Klasör taranıyor|⏳ Ön)/.test(t)&&!s.querySelector('.er'))return;dg(s.querySelector('.er')||/hata|açılamadı|yazılamadı|bulunamadı/i.test(t)?'hata':'işlem',t)}).observe($('#st'),{childList:true,characterData:true,subtree:true})}catch(e){}
+// ÇIKTI KLASÖRÜ: arşiv/_hazir açılamazsa izni yeniden iste; yine olmazsa havuz/_ybhazir'a geç; o da olmazsa nedeni açıkça yaz
+async function outOpen(ask){const tryDir=async(d,n)=>{try{return{d:await d.getDirectoryHandle(n,{create:true})}}catch(e){return{e}}};
+ if(KAYIT){let r=await tryDir(KAYIT,HAZIR_AD);if(r.d)return r.d;dg('uyarı',`Arşiv kayıt klasörüne (“${KAYIT.name}”) "_hazir" alt klasörü açılamadı: ${r.e.name}: ${r.e.message}`);
+  if(ask){try{const p=await KAYIT.requestPermission({mode:'readwrite'});dg('işlem','Arşiv kayıt klasörü yazma izni: '+p);if(p==='granted'){r=await tryDir(KAYIT,HAZIR_AD);if(r.d)return r.d}}catch(e){dg('uyarı','İzin istenemedi: '+e.name+': '+e.message)}}
+  // geri dönüş: havuzun içine yaz
+  let p='prompt';try{p=await ROOT.queryPermission({mode:'readwrite'});if(p!=='granted'&&ask)p=await ROOT.requestPermission({mode:'readwrite'})}catch(e){}
+  if(p==='granted'){const r2=await tryDir(ROOT,OUTDIR);if(r2.d){dg('uyarı',`Arşiv klasörüne yazılamadığı için hazır veriler geçici olarak havuzun içindeki "_ybhazir" klasörüne yazılıyor. Ana kod bunları ancak arşiv klasörü düzeldiğinde alır — 🩺 Tanılama ile nedenini görün.`);bagUi();return r2.d}}
+  $('#st').innerHTML=`<span class="er">Arşiv kayıt klasörüne yazılamıyor (${esc(r.e.name)})</span> — klasör salt okunur olabilir, yazma yetkiniz olmayabilir ya da Windows'un korumalı bir klasörü seçilmiş olabilir. Altta <b>🧰 İşlem ve hata kutusu › 🩺 Tanılama</b> ile nedenini görün; “🗄 Arşiv kayıt klasörünü seç” ile yazılabilir bir klasör seçin.`;$('#perm').style.display='';dg('hata','Arşiv kayıt klasörüne yazılamıyor: '+r.e.name+': '+r.e.message);return null}
+ const r=await tryDir(ROOT,OUTDIR);if(r.d)return r.d;$('#st').innerHTML=`<span class="er">Havuz klasörüne yazılamıyor (${esc(r.e.name)})</span> — havuz salt okunur ise “🗄 Arşiv kayıt klasörünü seç” ile yazılabilir bir arşiv klasörü seçin (hazır veriler oraya yazılır).`;dg('hata','Havuz klasörüne "_ybhazir" yazılamıyor: '+r.e.name+': '+r.e.message);return null}
+</script>
+<script>
+// =====================================================================
+// YEREL KLASÖR KÖPRÜSÜ (yalnız taşınabilir sürümde etkin): klasorler.txt içindeki PDF havuzu, TXT klasörü ve kayıt klasörü
+// başlatıcı program üzerinden doğrudan kullanılır → klasör seçme / erişim izni penceresi çıkmaz, yollar kendiliğinden tanınır.
+// Tarayıcının klasör tutamacı (FileSystemDirectoryHandle) arayüzünün aynısını sağlar; kodun geri kalanı farkı görmez.
+// =====================================================================
+const HFS_ON=!!(window.YB_FS&&YB_FS.token&&location.protocol.startsWith('http'));
+const hfsU=(op,root,path,x)=>`/__fs/${op}?r=${encodeURIComponent(root)}&p=${encodeURIComponent(path||'')}${x||''}`;
+const hfsF=(op,root,path,o,x)=>{o=o||{};return fetch(hfsU(op,root,path,x),{...o,headers:{...(o.headers||{}),'X-YB-Token':YB_FS.token},cache:'no-store'})};
+const hfsErr=(n,m)=>new DOMException(m||n,n);
+const hfsMime=n=>/\.pdf$/i.test(n)?'application/pdf':/\.txt$/i.test(n)?'text/plain':/\.json$/i.test(n)?'application/json':/\.jpe?g$|\.jfif$/i.test(n)?'image/jpeg':/\.png$/i.test(n)?'image/png':'';
+class HFSH{constructor(o){this.__hfs=1;this.root=o.root;this.path=o.path||'';this.name=o.name;this.kind=o.kind;if(o.size!=null){this.size=o.size;this.lm=o.lm}}
+ async queryPermission(){return'granted'}async requestPermission(){return'granted'}
+ async isSameEntry(h){return!!(h&&h.__hfs&&h.root===this.root&&h.path===this.path)}}
+class HFSDir extends HFSH{
+ _c(n){return this.path?this.path+'/'+n:n}
+ async _stat(n){const r=await hfsF('stat',this.root,this._c(n));if(r.status===404)return null;if(!r.ok)throw hfsErr('NotAllowedError','Klasöre erişilemedi ('+r.status+')');return r.json()}
+ async *entries(){const r=await hfsF('ls',this.root,this.path);if(!r.ok)throw hfsErr(r.status===404?'NotFoundError':'NotAllowedError','Klasör okunamadı: '+this.name);for(const e of await r.json()){if(/\.ybtmp$/.test(e.n))continue;yield[e.n,e.d?new HFSDir({root:this.root,path:this._c(e.n),name:e.n,kind:'directory'}):new HFSFile({root:this.root,path:this._c(e.n),name:e.n,kind:'file',size:e.s,lm:e.m})]}}
+ async *values(){for await(const x of this.entries())yield x[1]}async *keys(){for await(const x of this.entries())yield x[0]}
+ [Symbol.asyncIterator](){return this.entries()}
+ async getDirectoryHandle(n,o){const s=await this._stat(n);if(s&&!s.d)throw hfsErr('TypeMismatchError');if(!s){if(!(o&&o.create))throw hfsErr('NotFoundError','Klasör bulunamadı: '+n);const r=await hfsF('mkdir',this.root,this._c(n),{method:'POST'});if(!r.ok)throw hfsErr('NotAllowedError','Klasör oluşturulamadı: '+n)}return new HFSDir({root:this.root,path:this._c(n),name:n,kind:'directory'})}
+ async getFileHandle(n,o){const s=await this._stat(n);if(s&&s.d)throw hfsErr('TypeMismatchError');if(!s&&!(o&&o.create))throw hfsErr('NotFoundError','Dosya bulunamadı: '+n);return new HFSFile({root:this.root,path:this._c(n),name:n,kind:'file',size:s?s.s:0,lm:s?s.m:Date.now()})}
+ async removeEntry(n,o){const r=await hfsF('rm',this.root,this._c(n),{method:'POST'},o&&o.recursive?'&rec=1':'');if(!r.ok)throw hfsErr('NotAllowedError','Silinemedi: '+n)}
+ async resolve(h){if(!h||!h.__hfs||h.root!==this.root)return null;if(h.path===this.path)return[];const pre=this.path?this.path+'/':'';return h.path.startsWith(pre)?h.path.slice(pre.length).split('/'):null}}
+// havuz + ek klasörler (TXT klasörü havuzun içinde bir alt klasör gibi görünür)
+class HFSMulti extends HFSDir{constructor(o){super(o);this.xr=o.xr||[]}
+ _x(){return this.xr.filter(k=>YB_FS.roots[k]&&YB_FS.roots[k].ok).map(k=>({name:YB_FS.roots[k].name,dir:new HFSDir({root:k,path:'',name:YB_FS.roots[k].name,kind:'directory'})}))}
+ async *entries(){const seen=new Set();for await(const e of super.entries()){seen.add(e[0]);yield e}for(const x of this._x())if(!seen.has(x.name))yield[x.name,x.dir]}
+ async getDirectoryHandle(n,o){const s=await this._stat(n);if(!s){const x=this._x().find(e=>e.name===n);if(x)return x.dir}return super.getDirectoryHandle(n,o)}}
+class HFSFile extends HFSH{
+ async getFile(){if(this.size==null||this._stale){const r=await hfsF('stat',this.root,this.path);if(!r.ok)throw hfsErr('NotFoundError','Dosya bulunamadı: '+this.name);const s=await r.json();this.size=s.s;this.lm=s.m;this._stale=0}return hfsLazy(this)}
+ async createWritable(){const h=this,parts=[];return{async write(d){if(d&&typeof d==='object'&&d.type==='write')d=d.data;if(d&&d.__lazy)d=await d.real();parts.push(d)},async close(){const r=await hfsF('put',h.root,h.path,{method:'PUT',body:new Blob(parts)});parts.length=0;if(!r.ok)throw hfsErr(r.status===403?'NotAllowedError':'InvalidStateError','Yazılamadı: '+h.name+' ('+(await r.text()).slice(0,120)+')');h._stale=1},async abort(){parts.length=0},async seek(){},async truncate(){}}}}
+// içerik ancak gerektiğinde okunan dosya nesnesi (boyut ve tarih listeden gelir → on binlerce dosyalı klasör hızlı listelenir)
+function hfsBlobLike(b,h,a,z){const get=async(x,y)=>{const full=x===0&&y===h.size;const r=await hfsF('get',h.root,h.path,full?{}:{headers:{Range:`bytes=${x}-${Math.max(x,y-1)}`}});if(!r.ok)throw hfsErr('NotReadableError','Dosya okunamadı: '+h.name);return r};const len=Math.max(0,z-a);
+ Object.defineProperties(b,{__lazy:{value:1},size:{value:len},
+  arrayBuffer:{value:async()=>len?(await get(a,z)).arrayBuffer():new ArrayBuffer(0)},text:{value:async()=>len?(await get(a,z)).text():''},
+  stream:{value:()=>{const ts=new TransformStream();(len?get(a,z).then(r=>r.body.pipeTo(ts.writable)):ts.writable.close()).catch(e=>{try{ts.writable.abort(e)}catch(_){}});return ts.readable}},
+  slice:{value:(x=0,y=len)=>{x=x<0?Math.max(0,len+x):Math.min(x,len);y=y<0?Math.max(0,len+y):Math.min(y,len);return hfsBlobLike(new Blob([]),h,a+x,a+Math.max(x,y))}},
+  real:{value:async()=>{const d=len?await (await get(a,z)).blob():new Blob([]);return b instanceof File?new File([d],h.name,{lastModified:h.lm||Date.now(),type:hfsMime(h.name)}):d}}});return b}
+function hfsLazy(h){return hfsBlobLike(new File([],h.name,{lastModified:h.lm||0,type:hfsMime(h.name)}),h,0,h.size||0)}
+// kayıtlı (veritabanından düz nesne olarak dönen) köprü tutamaçlarını yeniden canlandır
+function hfsRe(v){if(!HFS_ON||!v||typeof v!=='object')return v;if(Array.isArray(v))return v.map(hfsRe);if(v.__hfs&&typeof v.queryPermission!=='function')return v.xr?new HFSMulti(v):v.kind==='file'?new HFSFile(v):new HFSDir(v);return v}
+function hfsRoot(k){const R=HFS_ON&&YB_FS.roots[k];if(!R||!R.ok)return null;return new HFSDir({root:k,path:'',name:R.name,kind:'directory'})}
+function hfsPoolRoot(){const R=HFS_ON&&YB_FS.roots.havuz;const T=HFS_ON&&YB_FS.roots.txt;if(R&&R.ok)return new HFSMulti({root:'havuz',path:'',name:R.name,kind:'directory',xr:T&&T.ok?['txt']:[]});if(T&&T.ok)return hfsRoot('txt');return null}
+// tembel dosyaları gerçek dosyaya çevir (içe aktarmadan hemen önce, küçük gruplar halinde)
+async function hfsReal(f){if(!f||!f.__lazy)return f;const r=await f.real();for(const k of ['webkitRelativePath','_path']){const d=Object.getOwnPropertyDescriptor(f,k);if(d){try{Object.defineProperty(r,k,{value:d.value!==undefined?d.value:f[k],configurable:true,writable:true})}catch(e){}}}return r}
+if(typeof ortGet==='function'){const _g=ortGet;ortGet=async function(k){return hfsRe(await _g(k))}}
+// =====================================================================
+// Ön İşleyici r56 — taşınabilir sürümde havuz / TXT / arşiv klasörleri kendiliğinden bağlanır (izin penceresi yok) · 🗗 minyatür pencere
+// =====================================================================
+async function hfsAttachOn(){if(!HFS_ON||RUN)return;for(const k of Object.keys(YB_FS.roots)){if(!YB_FS.roots[k].ok){try{YB_FS.roots[k].ok=(await hfsF('stat',k,'')).ok}catch(e){}}}
+ const R=YB_FS.roots;let ch=false;
+ if(R.kayit&&R.kayit.ok&&!(KAYIT&&typeof KAYIT.queryPermission==='function')){const d=await ortKayitDir(hfsRoot('kayit'));KAYIT=d;$('#kname').innerHTML=`<b>${esc(d.name)}</b> <span class="muted sm">(otomatik: ${esc(R.kayit.path)})</span>`;try{await ortPut('kayit',d);await kvPut('kayit',d)}catch(e){}ch=true}
+ const want=hfsPoolRoot();
+ if(want){const cur=ROOT,live=cur&&typeof cur.queryPermission==='function';const mine=live&&cur.__hfs&&cur.root===want.root&&String(cur.xr||'')===String(want.xr||'');let keep=false;if(live&&!cur.__hfs&&cur.name!==want.name){try{keep=(await cur.queryPermission({mode:'read'}))==='granted'}catch(e){}}
+  if(!mine&&!keep){try{await ortPut('pool',want);await kvPut('root',want)}catch(e){}ROOT=want;ch=true;try{dg('işlem',`📁 Havuz otomatik tanındı: ${R.havuz&&R.havuz.ok?R.havuz.path:'—'}${want.xr.length?' · TXT klasörü: '+R.txt.path:''} — erişim izni gerekmez`)}catch(e){}}}
+ if(ch&&ROOT){const ok=await openRoot(ROOT,true);const pb=document.getElementById('permbox');if(pb)pb.remove();if(ok){$('#fname').innerHTML=`<b>${esc(ROOT.name)}</b> <span class="muted sm">(otomatik${ROOT.xr&&ROOT.xr.length?' + TXT klasörü':''})</span>`;ortSay({t:'handles',from:'on'});
+   const w=window._resumeWas;window._resumeWas=null;if(!RUN&&((w&&!w.done)||($('#nonstop2')&&$('#nonstop2').checked))){$('#st').innerHTML='▶ Klasörler otomatik bağlandı — işlem kendiliğinden başlıyor…';setTimeout(()=>{if(!RUN)run(!!(w&&w.retry))},1500)}}}}
+(async()=>{if(!HFS_ON)return;await sleep(1600);try{await hfsAttachOn()}catch(e){console.warn('klasör köprüsü',e)}setInterval(()=>hfsAttachOn().catch(()=>{}),60e3)})();
+// ---------- 🗗 minyatür pencere ----------
+const MINI={w:null,t:0};
+async function miniOpen(){if(MINI.w&&!MINI.w.closed){try{MINI.w.focus()}catch(e){}return}const k=Math.sqrt(20),W=Math.max(320,Math.round(screen.availWidth/k)),H=Math.max(170,Math.round(screen.availHeight/k));let w=null;
+ try{if(window.documentPictureInPicture)w=await documentPictureInPicture.requestWindow({width:W,height:H})}catch(e){}
+ if(!w){try{w=window.open('','ybminion',`popup=yes,width=${W},height=${H},left=${screen.availWidth-W-14},top=${screen.availHeight-H-70}`)}catch(e){}}
+ if(!w)return alert('Minyatür pencere açılamadı — tarayıcı açılır pencereyi engelledi.');MINI.w=w;const D=w.document;D.title='Ön İşleyici — minyatür';D.body.style.cssText='margin:0;font:12px/1.45 system-ui,Segoe UI,Arial;background:#1e1b4b;color:#e0e7ff;overflow:hidden;user-select:none';D.body.innerHTML='<div id="m" style="padding:8px 10px"></div>';
+ D.body.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const a=b.dataset.m;if(a==='go'){if(!RUN)$('#go').click()}else if(a==='stop'){if(RUN)$('#stop').click()}else if(a==='main'){try{window.focus()}catch(x){}}miniDraw()});
+ w.addEventListener('pagehide',()=>{MINI.w=null});miniDraw();clearInterval(MINI.t);MINI.t=setInterval(miniDraw,1000)}
+function miniDraw(){const w=MINI.w;if(!w||w.closed){clearInterval(MINI.t);MINI.w=null;return}const el=w.document.getElementById('m');if(!el)return;const now=Date.now();const E=(typeof GS2!=='undefined'?GS2.ev:[]);const v1=E.filter(e=>now-e.t<=60e3).length;const pc=TOTALN?Math.round(100*DONE/TOTALN):0;const rem=Math.max(0,TOTALN-DONE);const mins=T0?(now-T0)/60e3:0;const v=mins>0.05?DONE/mins:0;
+ const bt='border:0;border-radius:6px;padding:4px 9px;font:inherit;font-weight:700;cursor:pointer;color:#fff;';const cur=[...ENG.keys()].slice(0,2).map(r=>esc(r.split('/').pop().replace(/\d{6,}/g,'######').slice(0,28))).join(' · ');
+ el.innerHTML=`<div style="display:flex;gap:6px;align-items:center"><b style="font-size:13px">⚙ Ön İşleyici</b><span style="flex:1"></span><span style="opacity:.65">${new Date().toLocaleTimeString('tr-TR')}</span></div>
+ <div style="margin-top:4px">${RUN?'▶ Çalışıyor':'⏸ Beklemede'} · <b>${DONE}</b> / ${TOTALN||'—'} (%${pc}) · <b>${v1}</b> dosya/dk</div><div style="height:6px;background:#3730a3;border-radius:4px;overflow:hidden;margin:3px 0 5px"><i style="display:block;height:100%;width:${pc}%;background:#a78bfa"></i></div>
+ <div>📦 Hazır veri: <b>${Object.keys(IDX).length}</b> dosya · bu turda ${STATS.ok||0} · takılan ${Object.keys(SK).length}</div>
+ <div>⏱ Kalan ${RUN&&v?Math.ceil(rem/v)+' dk':'—'} · ${K()} motor${ENG.size?' · okunuyor: '+ENG.size:''}</div>
+ <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8">${cur||esc(($('#st')||{}).textContent||'').slice(0,90)}</div>
+ <div style="display:flex;gap:6px;margin-top:6px">${RUN?`<button data-m="stop" style="${bt}background:#b42318">⏸ Durdur</button>`:`<button data-m="go" style="${bt}background:#16a34a">▶ Çalıştır</button>`}<button data-m="main" style="${bt}background:#475569">⬆ Ana pencere</button></div>`}
+(()=>{const g=$('#go');if(!g||$('#bmini'))return;const b=document.createElement('button');b.id='bmini';b.className='btn g';b.textContent='🗗 Mini';b.title='Ekranın 1/20’si boyutunda, her zaman üstte duran izleme penceresi';b.onclick=()=>miniOpen();g.parentNode.append(b)})();
+</script>
+<script>
+// =====================================================================
+// ⚡ HERKÜL JSON AKTARIMI
+//  📂 Klasör modu: PDF havuzu taranır, JSON klasöründeki eski JSON'larla akıllıca birleştirilir
+//     (aynı kaynak için en yeni kayıt kalır; değişmemiş PDF yeniden okunmaz), son hâli
+//     JSON klasörü › herkul_veri.json olarak yazılır; eski JSON'lar _birlestirildi/ altına taşınır.
+//  ⚡ Hızlı mod: sürüklenen PDF / TXT / JSON → tek .json indirilir (JSON'lar birleştirilir).
+// Paket biçimi (geçerli JSON; her kayıt ayrı satırda → satır satır, donmadan okunur):
+//   {"fmt":"herkul-paket1","at":...,"n":N,"atlanan":{...},"ekg":{...},"files":[
+//   {"fmt":"ybj1",...},
+//   {"fmt":"ybj1",...}
+//   ]}
+// Takılmama: her dosya ayrı PDF motorunda + süre sınırı (süre dolan motor öldürülür, sonda 4 kat
+// süreyle bir kez daha denenir), bozuk / şifreli PDF atlanır, ana iş parçacığı sık sık serbest bırakılır,
+// klasör modunda her 5 dk'da ara kayıt yapılır (sayfa kapanırsa iş kaybolmaz).
+// =====================================================================
+(()=>{
+const RETRY_MAX=5,RETRY_WAIT=60*60e3;const PK='herkul-paket1',PART_MAX=120*1048576,OUTN='herkul_veri',ARS='_birlestirildi';
+const HZ={run:false,stop:false,sk:[],ekg:[],done:0,total:0,t0:0,url:null};
+const isSrc=f=>/\.(pdf|txt)$/i.test(f.name),isJs=f=>/\.json$/i.test(f.name);
+const relOf=f=>f._rel||f.webkitRelativePath||f.name,sigOf=f=>f.size+'|'+f.lastModified;
+const st=h=>{$('#hzst').innerHTML=h};
+function bar(){const n=HZ.total||1;$('#hzpb').style.width=Math.round(100*HZ.done/n)+'%'}
+function skUi(){const a=[];if(HZ.sk.length)a.push(`<div class="er">Okunamayan / atlanan (${HZ.sk.length}):</div>`+HZ.sk.slice(0,200).map(s=>`<div>• ${esc(s.rel)} — <span class="muted">${esc(s.why)}</span></div>`).join(''));
+ if(HZ.ekg.length)a.push(`<div class="wa" style="margin-top:4px">EKG (görüntü) — HERKÜL'e PDF olarak ayrıca verin (${HZ.ekg.length}):</div>`+HZ.ekg.slice(0,100).map(r=>`<div>• ${esc(r)}</div>`).join(''));$('#hzsk').innerHTML=a.join('')}
+
+// ---------- birleştirme deposu: aynı kaynak (dosya yolu + hasta) için en yeni kayıt kalır ----------
+const DB={M:new Map(),FROM:new Map(),SS:new Map(),atl:{},ekg:{},dirty:false};
+function dbReset(){DB.M=new Map();DB.FROM=new Map();DB.SS=new Map();DB.atl={};DB.ekg={};DB.dirty=false}
+const fromOf=o=>o.src.from||(o.pat&&o.pat.from)||o.src.rel;
+const ssOf=o=>o.src.ss||(o.kind!=='txt'||!o.pat?o.src.size+'|'+o.src.lm:'');
+function dbAdd(o){if(!o||o.fmt!=='ybj1'||!o.src||!o.src.rel)return false;const k=o.src.rel+'|'+(o.pat&&o.pat.id||''),at=+o.at||0,p=DB.M.get(k);
+ if(p&&p.at>at)return false;const fr=fromOf(o);if(p&&p.from!==fr){const s=DB.FROM.get(p.from);if(s)s.delete(k)}
+ DB.M.set(k,{s:JSON.stringify(o),at,from:fr});if(!DB.FROM.has(fr))DB.FROM.set(fr,new Set());DB.FROM.get(fr).add(k);
+ const ss=ssOf(o);if(ss){const q=DB.SS.get(fr);if(!q||q.at<=at)DB.SS.set(fr,{ss,at})}DB.dirty=true;return true}
+function dbDropFrom(fr){const s=DB.FROM.get(fr);if(s){for(const k of s)DB.M.delete(k);DB.FROM.delete(fr)}DB.SS.delete(fr);delete DB.atl[fr];delete DB.ekg[fr];DB.dirty=true}
+function dbHead(h){if(!h)return;for(const [r,v] of Object.entries(h.atlanan||{}))if(!DB.atl[r]||(DB.atl[r].at||0)<(v.at||0))DB.atl[r]=v;for(const [r,v] of Object.entries(h.ekg||{}))DB.ekg[r]=v}
+
+// --- sürüklenen klasörleri aç ---
+async function dropList(e){const out=[];const it=[...(e.dataTransfer.items||[])].map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
+ if(!it.length)return[...e.dataTransfer.files];
+ const walk=async(en,base)=>{if(en.isFile){const f=await new Promise(r=>en.file(r,()=>r(null)));if(f){f._rel=base+f.name;out.push(f)}}
+  else if(en.isDirectory){if(/^(_ybhazir|_hazir|YB_Otomasyon_Kayit|_birlestirildi)$/.test(en.name)||en.name[0]==='.')return;const rd=en.createReader();let ch;do{ch=await new Promise(r=>rd.readEntries(r,()=>r([])));for(const c of ch)await walk(c,base+en.name+'/')}while(ch.length)}};
+ for(const en of it)await walk(en,'');return out}
+
+// --- JSON paketini satır satır oku (büyük dosyada da donmaz); paket değilse -1 ---
+async function readPack(f){const head=await f.slice(0,400).text();
+ if(!head.includes(PK)){try{const j=JSON.parse(await f.text());if(j&&j.fmt==='ybj1'){dbAdd(j);return 1}if(j&&Array.isArray(j.files)&&j.files.some(o=>o&&o.fmt==='ybj1')){let n=0;for(const o of j.files)if(dbAdd(o))n++;dbHead(j);return n}}catch(e){}return -1}
+ const rd=f.stream().pipeThrough(new TextDecoderStream()).getReader();let buf='',n=0,k=0,first=true;
+ const line=l=>{l=l.trim();if(!l)return;if(first){first=false;if(l.startsWith('{"fmt":"'+PK)){try{dbHead(JSON.parse(l.replace(/,?\s*$/,'')+']}'))}catch(e){}return}}
+  if(!l.startsWith('{"fmt":"ybj1"'))return;if(l.endsWith(','))l=l.slice(0,-1);try{dbAdd(JSON.parse(l));n++}catch(e){}};
+ for(;;){const {value,done}=await rd.read();if(done)break;buf+=value;let i;while((i=buf.indexOf('\n'))>=0){line(buf.slice(0,i));buf=buf.slice(i+1);if(++k%50===0)await sleep(0)}}
+ line(buf);return n}
+
+// --- tek kaynak dosya → depoya ---
+async function one(f,pass,rel){const ctl={t0:Date.now(),tp:Date.now(),abort:false,msg:''};
+ const p=(/\.txt$/i.test(f.name)?readTxtMulti(f,rel).then(m=>m||readTxt(f)):readPdf(f,ctl)).then(v=>({ok:true,v}),e=>({ok:false,why:String(e&&e.message||e)}));
+ const T=tmo(f,pass);let tid;const to=new Promise(res=>{tid=setTimeout(()=>res({ok:false,why:`zaman aşımı (${Math.round(T/1000)} sn)`,to:1}),T)});
+ const r=await Promise.race([p,to]);clearTimeout(tid);if(r.to||HZ.stop){ctl.abort=true;try{ctl.task&&ctl.task.destroy()}catch(e){}if(ctl.w)killW(ctl.w)}
+ const ms=Date.now()-ctl.t0,lm=f.lastModified,ss=sigOf(f),at=Date.now();
+ if(!r.ok){if(/password|şifre/i.test(r.why))r.why='şifreli PDF';else if(/Invalid PDF|corrupt|bozuk|XRef/i.test(r.why))r.why='bozuk PDF';return r}
+ const v=r.v;dbDropFrom(rel);
+ if(v.parts){for(const q of v.parts)dbAdd({fmt:'ybj1',src:{rel:q.rel,name:q.name,size:q.size,lm,from:rel,ss},kind:'txt',pat:{id:q.id,ad:q.ad,from:rel},np:q.np,ocr:0,at,ms,pages:pack(q.pages)});return{ok:true}}
+ if(v.ekg||ekgName(rel)){HZ.ekg.push(rel);DB.ekg[rel]={ss,at};return{ok:true}}
+ dbAdd({fmt:'ybj1',src:{rel,name:f.name,size:f.size,lm,from:rel,ss},kind:/\.txt$/i.test(f.name)?'txt':'pdf',np:v.np,ocr:v.ocr,at,ms,pages:pack(v.pages)});return{ok:true}}
+
+// --- paketi oluştur (parçalara bölünmüş Blob listesi) ---
+function stamp(){const d=new Date(),z=n=>String(n).padStart(2,'0');return`${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`}
+function build(extra){const L=[...DB.M.values()].sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:0).map(x=>x.s);const parts=[];let cur=[],sz=0;
+ for(const s of L){if(sz+s.length>PART_MAX&&cur.length){parts.push(cur);cur=[];sz=0}cur.push(s);sz+=s.length}parts.push(cur);
+ return parts.map((P,i)=>{const h=JSON.stringify({fmt:PK,at:Date.now(),n:P.length,parca:i+1,parcaSay:parts.length,...(i===0?{atlanan:DB.atl,ekg:DB.ekg}:{}),...(extra||{})});
+  const B=[h.slice(0,-1)+',"files":[\n'];P.forEach((s,j)=>B.push(s+(j<P.length-1?',\n':'\n')));B.push(']}\n');return new Blob(B,{type:'application/json'})})}
+function dl(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();return u}
+async function saveDl(){if(!DB.M.size){st('<span class="wa">Aktarılacak veri çıkmadı.</span>');return null}const B=build();const base='herkul_aktarim_'+stamp();if(HZ.url)try{URL.revokeObjectURL(HZ.url)}catch(e){}
+ for(let i=0;i<B.length;i++){const name=base+(B.length>1?`_${i+1}of${B.length}`:'')+'.json';const u=dl(B[i],name);if(i===B.length-1){HZ.url=u;const a=$('#hzdl');a.href=u;a.download=name;a.style.display=B.length>1?'none':''}await sleep(400)}
+ return{n:DB.M.size,parts:B.length,name:base}}
+// klasöre yaz: önce .tmp, sonra asıl ad (yarım yazılmış dosya kalmaz)
+async function wFile(dir,name,blob){let ok=false;for(let t=0;t<4&&!ok;t++){try{const fh=await dir.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();ok=true}catch(e){if(t===3)throw e;await sleep(3000*(t+1))}}}
+const today=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`};
+const nowTxt=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return`${z(d.getDate())}.${z(d.getMonth()+1)}.${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}`};
+let OUTDAY=today();const outName=i=>`${OUTN}_${OUTDAY}${i?'_'+(i+1):''}.json`;const isOut=n=>/^herkul_veri(_\d{4}-\d{2}-\d{2})?(_\d+)?\.json$/i.test(n);
+async function saveDir(dir,extra){OUTDAY=today();const B=build({...(extra||{}),gun:OUTDAY,guncelleme:nowTxt()});for(let i=0;i<B.length;i++){await wFile(dir,outName(i),B[i]);await sleep(0)}
+ for(let i=B.length;i<50;i++){try{await dir.getFileHandle(outName(i))}catch(e){break}try{await dir.removeEntry(outName(i))}catch(e){}}DB.dirty=false;return B.length}
+
+// ---------- ⚡ hızlı mod ----------
+async function go(files){if(HZ.run){st('<span class="wa">Önceki işlem sürüyor — bitmesini bekleyin ya da “Durdur ve kaydet”e basın.</span>');return}
+ const F=[...files];const S=F.filter(isSrc).sort((a,b)=>relOf(a).localeCompare(relOf(b),'tr',{numeric:true})),J=F.filter(isJs);
+ if(!S.length&&!J.length){st('<span class="wa">PDF, TXT ya da JSON dosyası bulunamadı.</span>');return}
+ begin(S.length+J.length);dbReset();
+ try{let nj=0;for(const f of J){if(HZ.stop)break;st(`🧩 JSON birleştiriliyor: <b>${esc(f.name)}</b>…`);const n=await readPack(f);if(n<0)HZ.sk.push({rel:f.name,why:'HERKÜL aktarım paketi değil'});else nj++;HZ.done++;bar();skUi()}
+  await runSrc(S.map(f=>({f,rel:relOf(f)})),null);skUi();st('💾 JSON hazırlanıyor…');const r=await saveDl();
+  if(r)st(`<span class="ok">✓ Bitti.</span> <b>${r.n}</b> kayıt → <b>${esc(r.name)}${r.parts>1?` (${r.parts} parça)`:''}.json</b> indirildi${J.length?` · ${nj} JSON birleştirildi`:''}${HZ.sk.length?` · <span class="wa">${HZ.sk.length} atlandı</span>`:''} · ${Math.round((Date.now()-HZ.t0)/1000)} sn. HERKÜL'de <b>İçe Aktar</b>'a sürükleyin.`)}
+ catch(e){st('<span class="er">Hata: '+esc(e&&e.message||e)+'</span> — hazır olanlar kaydediliyor…');try{await saveDl()}catch(x){}}
+ finally{end()}}
+function begin(n){HZ.run=true;HZ.stop=false;HZ.sk=[];HZ.ekg=[];HZ.done=0;HZ.total=n;HZ.t0=Date.now();skUi();bar();$('#hzstop').style.display='';$('#hzdl').style.display='none';$('#hfgo').disabled=true;const oc=$('#ocr');if(oc)oc.checked=$('#hzocr').checked}
+async function end(){HZ.run=false;HZ.stop=false;$('#hzstop').style.display='none';$('#hfgo').disabled=false;try{for(const w of PDFWP.splice(0))w.destroy()}catch(e){}try{await tessEnd()}catch(e){}}
+
+// --- kaynak dosyaları K motorla oku (1. tur + süre dolanlar için 2. tur); onSave: ara kayıt ---
+async function runSrc(list,onSave,ph0){const timedOut=[];let lastSave=Date.now();
+ const pass=async(L,ph)=>{let idx=0;const Kn=Math.max(1,Math.min(K(),L.length||1));const worker=async()=>{while(!HZ.stop&&idx<L.length){const x=L[idx++];let f=x.f;if(!f&&x.h){try{f=await x.h.getFile()}catch(e){HZ.sk.push({rel:x.rel,why:'dosya açılamadı'});HZ.done++;continue}}
+    const r=await one(f,ph,x.rel);
+    if(!r.ok){if(r.to&&ph===1)timedOut.push({f,rel:x.rel});else{HZ.sk.push({rel:x.rel,why:r.why});const o=DB.atl[x.rel],ss=sigOf(f);DB.atl[x.rel]={ss,why:r.why,at:Date.now(),tries:(o&&o.ss===ss?o.tries||1:0)+1};DB.dirty=true}}
+    if(ph===(ph0||1)||r.ok)HZ.done++;bar();const el=(Date.now()-HZ.t0)/60000,sp=HZ.done/Math.max(el,0.01),kal=Math.max(0,HZ.total-HZ.done);
+    st(`${ph===2?'🔁 Takılanlar yeniden deneniyor · ':''}<b>${HZ.done}/${HZ.total}</b> · kayıt: <b>${DB.M.size}</b> · ${sp.toFixed(1)} dosya/dk · kalan ~${Math.ceil(kal/Math.max(sp,0.1))} dk · <span class="muted">${esc(x.rel)}</span>`);
+    if(onSave&&Date.now()-lastSave>5*60e3){lastSave=Date.now();try{await onSave()}catch(e){console.warn('ara kayıt',e)}}
+    if(memHigh())await sleep(300);else await sleep(0)}};
+  await Promise.all(Array.from({length:Math.min(Kn,L.length)},worker))};
+ if(list.length)await pass(list,ph0||1);
+ if(timedOut.length&&!HZ.stop)await pass(timedOut,2);
+ if(HZ.stop)for(const x of timedOut)if(!HZ.sk.some(s=>s.rel===x.rel))HZ.sk.push({rel:x.rel,why:'durduruldu / zaman aşımı'})}
+
+// ---------- 📂 klasör modu ----------
+const HF={pool:null,out:null,timer:null};
+async function hfPerm(h,mode){try{let p=await h.queryPermission({mode});if(p!=='granted')p=await h.requestPermission({mode});return p==='granted'}catch(e){return false}}
+function hfUi(){$('#hfpn').innerHTML=HF.pool?`<b>${esc(HF.pool.name)}</b> <span class="muted sm">— yalnız okunur</span>`:'<span class="muted">seçilmedi</span>';
+ $('#hfon').innerHTML=HF.out?`<b>${esc(HF.out.name)}</b> <span class="muted sm">— herkul_veri.json buraya yazılır</span>`:'<span class="muted">seçilmedi</span>'}
+async function hfPick(kind){if(!window.showDirectoryPicker){st('<span class="er">Bu tarayıcı klasör seçmeyi desteklemiyor — Edge ya da Chrome kullanın (hızlı mod her yerde çalışır).</span>');return}
+ try{const h=await window.showDirectoryPicker({mode:kind==='pool'?'read':'readwrite',id:kind==='pool'?'hz-havuz':'hz-json'});HF[kind]=h;await kvPut('hf_'+kind,h);hfUi()}catch(e){if(e.name!=='AbortError')st('<span class="er">Klasör seçilemedi: '+esc(e.message)+'</span>')}}
+async function hfWalk(d,base,out,skipDir){for await(const [n,ch] of d.entries()){if(HZ.stop)return;try{if(ch.kind==='directory'){if(/^(_ybhazir|_hazir|YB_Otomasyon_Kayit|_birlestirildi|_kilit|_isciler|_parca)$/.test(n)||n[0]==='.')continue;if(skipDir&&await ch.isSameEntry(skipDir))continue;await hfWalk(ch,base+n+'/',out,skipDir)}
+  else if(/\.(pdf|txt)$/i.test(n)){const f=await ch.getFile();out.push({h:ch,rel:base+n,ss:sigOf(f),size:f.size})}}catch(e){}if(out.length%200===0)await sleep(0)}}
+async function hfGo(auto){if(HZ.run)return;if(!HF.pool||!HF.out){st('<span class="wa">Önce 📁 PDF havuzu ve 🗂 JSON klasörünü seçin.</span>');return}
+ if(!await hfPerm(HF.pool,'read')||!await hfPerm(HF.out,'readwrite')){st('<span class="er">Klasör erişimine izin verilmedi.</span> “▶ Tara ve birleştir”e yeniden basıp izin verin.');return}
+ begin(0);dbReset();const t0=Date.now();
+ try{
+  // 1) JSON klasöründeki eski JSON'ları oku → birleştir
+  const olds=[];for await(const [n,h] of HF.out.entries()){if(h.kind==='file'&&/\.json$/i.test(n))olds.push([n,h])}
+  let nj=0,nRead=0;const merged=[];for(const [n,h] of olds){if(HZ.stop)break;st(`🧩 Eski JSON okunuyor (${nj+1}/${olds.length}): <b>${esc(n)}</b>…`);let r=-1;try{r=await readPack(await h.getFile())}catch(e){}nj++;if(r>=0){merged.push(n);nRead+=r}}
+  const before=DB.M.size;
+  // 2) havuzu tara: yalnız yeni / değişmiş dosyalar okunur
+  st('🔎 PDF havuzu taranıyor…');const all=[];const top=HF.pool.name+'/';let inside=null;try{inside=HF.out}catch(e){}await hfWalk(HF.pool,top,all,inside);
+  all.sort((a,b)=>a.rel.localeCompare(b.rel,'tr',{numeric:true}));const re=$('#hfre').checked;let same=0,skOld=0;
+  const retry=[];const todo=all.filter(x=>{const s=DB.SS.get(x.rel);if(s&&s.ss===x.ss){same++;return false}if(DB.ekg[x.rel]&&DB.ekg[x.rel].ss===x.ss){same++;return false}const a=DB.atl[x.rel];
+   if(a&&a.ss===x.ss){const t=a.tries||1;if(re||(t<RETRY_MAX&&Date.now()-(a.at||0)>RETRY_WAIT*t))retry.push(x);else skOld++;return false}return true});
+  HZ.total=todo.length+retry.length;bar();
+  const extra={havuz:HF.pool.name};
+  await runSrc(todo,()=>saveDir(HF.out,extra));
+  // önceden atlananlar: bekleme süresi dolduysa 4 kat süreyle kendiliğinden yeniden denenir (en çok RETRY_MAX kez)
+  if(retry.length&&!HZ.stop){st(`🔁 Önceden atlanan ${retry.length} dosya yeniden deneniyor…`);await runSrc(retry,()=>saveDir(HF.out,extra),2)}
+  // 3) son hâli yaz, eski JSON'ları arşive taşı
+  st('💾 herkul_veri.json yazılıyor…');const np=await saveDir(HF.out,extra);const keep=new Set(Array.from({length:np},(_,i)=>outName(i)));
+  let moved=0;const mv=[...new Set([...merged])];for await(const [n,h] of HF.out.entries())if(h.kind==='file'&&isOut(n)&&!mv.includes(n))mv.push(n);for(let i=mv.length-1;i>=0;i--)if(keep.has(mv[i]))mv.splice(i,1);
+  if(mv.length){const ad=await HF.out.getDirectoryHandle(ARS,{create:true});for(const n of mv){try{const f=await (await HF.out.getFileHandle(n)).getFile();let t=n;try{await ad.getFileHandle(t);t=n.replace(/\.json$/i,'')+'_'+stamp()+'.json'}catch(e){}await wFile(ad,t,f);await HF.out.removeEntry(n);moved++}catch(e){console.warn('taşıma',n,e)}await sleep(0)}}
+  skUi();const sn=Math.round((Date.now()-t0)/1000);
+  st(`<span class="ok">✓ Bitti${HZ.stop?' (durduruldu — bitenler kaydedildi)':''}.</span> <b>${DB.M.size}</b> kayıt → <b>${esc(HF.out.name)} › ${outName(0)}${np>1?` (+${np-1} parça)`:''}</b> · güncelleme <b>${nowTxt()}</b> · havuzda ${all.length} dosya: ${todo.length} okundu${retry.length?`, ${retry.length} atlanan yeniden denendi`:''}, ${same} değişmemiş (atlandı)${skOld?`, ${skOld} okunamayan sırada bekliyor`:''} · ${merged.length} eski JSON birleştirildi${moved?` (${moved} tanesi ${ARS}/ altına taşındı)`:''}${HZ.sk.length?` · <span class="wa">${HZ.sk.length} okunamadı</span>`:''} · ${sn} sn.`)}
+ catch(e){st('<span class="er">Hata: '+esc(e&&e.message||e)+'</span> — bitenler kaydediliyor…');try{if(DB.dirty)await saveDir(HF.out,{havuz:HF.pool.name})}catch(x){}}
+ finally{await end();hfArm()}}
+function hfArm(){clearTimeout(HF.timer);if($('#hfauto').checked)HF.timer=setTimeout(()=>hfGo(true),30*60e3)}
+
+// --- arayüz ---
+const d=$('#hzdrop');
+d.onclick=()=>$('#hzfi').click();
+d.ondragover=e=>{e.preventDefault();d.style.background='#ccfbf1'};d.ondragleave=()=>{d.style.background='#f0fdfa'};
+d.ondrop=async e=>{e.preventDefault();e.stopPropagation();d.style.background='#f0fdfa';go(await dropList(e))};
+$('#hzf').onclick=()=>$('#hzfi').click();$('#hzd').onclick=()=>$('#hzdi').click();
+$('#hzfi').accept='.pdf,.txt,.json,application/pdf,text/plain,application/json';
+$('#hzfi').onchange=e=>{const f=[...e.target.files];e.target.value='';go(f)};
+$('#hzdi').onchange=e=>{const f=[...e.target.files].filter(x=>!/(^|\/)(_ybhazir|_hazir|YB_Otomasyon_Kayit|_birlestirildi)\//.test(x.webkitRelativePath));e.target.value='';go(f)};
+$('#hzstop').onclick=()=>{HZ.stop=true;st('⏹ Durduruluyor — biten dosyalar kaydedilecek…')};
+$('#hfp').onclick=()=>hfPick('pool');$('#hfo').onclick=()=>hfPick('out');$('#hfgo').onclick=()=>hfGo(false);
+$('#hfauto').checked=localStorage.getItem('hf_auto')==='1';$('#hfauto').onchange=()=>{localStorage.setItem('hf_auto',$('#hfauto').checked?'1':'0');hfArm()};
+(async()=>{try{HF.pool=(await kvGet('hf_pool'))||null;HF.out=(await kvGet('hf_out'))||null;if(!HF.pool){const p=await ortGet('pool');if(p)HF.pool=p}}catch(e){}hfUi();
+  if($('#hfauto').checked&&HF.pool&&HF.out){let ok=false;try{ok=(await HF.pool.queryPermission({mode:'read'}))==='granted'&&(await HF.out.queryPermission({mode:'readwrite'}))==='granted'}catch(e){}
+   if(ok)setTimeout(()=>hfGo(true),5000);else{st('📂 Otomatik mod açık — klasör erişimini onaylamak için <b>▶ Tara ve birleştir</b>\'e bir kez basın.');hfArm()}}})();
+// sayfanın herhangi bir yerine bırakılan dosyalar da hızlı moda gider
+window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
+window.addEventListener('drop',async e=>{if(!e.dataTransfer||!e.dataTransfer.files.length||e.defaultPrevented)return;e.preventDefault();go(await dropList(e))});
+window.addEventListener('beforeunload',e=>{if(HZ.run){e.preventDefault();e.returnValue=''}});
+window.HZ_TEST={DB,dbReset,readPack,saveDir,hfGo,HF,hfUi};
+})();
+</script>
+</body></html>
