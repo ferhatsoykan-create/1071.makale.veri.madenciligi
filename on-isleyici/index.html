@@ -373,7 +373,7 @@ async function processOne(x,pass){const ctl={t0:Date.now(),tp:Date.now(),abort:f
   delete SK[x.rel];STATS.ok++}
  else{const o=SK[x.rel];const tries=(o&&o.s===x.s?o.tries||0:0)+1;SK[x.rel]={s:x.s,why:r.why,tries,final:pass===2,at:Date.now()};log(x.rel,null,ms,(pass===2?'okunamadı: ':'atlandı (sonra yeniden denenecek): ')+r.why,pass===2?'er':'wa')}
  if(IDX[x.rel]&&x.h)IDX[x.rel].h=x.h;INF.delete(x.rel);infSave();DONE++;LASTP=Date.now();SINCE++}
-async function run(retryAll){if(window.DEVR)return;await window.DEVIR_BEKLE;if(window.DEVR||RUN||!ROOT)return;WANTRUN=false;if(!await openRoot(ROOT,true)){WANTRUN=true;if(window._openErr)return;$('#st').innerHTML='<span class="wa">🔓 Bir klasör onayı daha gerekiyor</span> — açılan pencerede <b>“erişime izin ver ve başlat”</b> düğmesine basın (ya da ▶ Çalıştır\'a bir kez daha basın); onay verilince işlem kendiliğinden başlar.';$('#perm').style.display='';return}if(!(SHARE&&SHARE.on)&&window.devirDosya){try{await devirDosya(OUT,t=>{$('#st').innerHTML=t})}catch(e){}if(window.DEVR||RUN)return}RUN=true;await kvPut('run:'+ROOT.name,{at:Date.now(),retry:!!retryAll,done:false});STOP=false;STATS={ok:0};$('#go').style.display='none';$('#stop').style.display='';$('#stop').disabled=false;$('#stop').textContent='⏸ Durdur';
+async function run(retryAll){if(window.DEVR)return;if(window.ON_ARA&&window.ON_ARA())return;await window.DEVIR_BEKLE;if(window.DEVR||RUN||!ROOT)return;WANTRUN=false;if(!await openRoot(ROOT,true)){WANTRUN=true;if(window._openErr)return;$('#st').innerHTML='<span class="wa">🔓 Bir klasör onayı daha gerekiyor</span> — açılan pencerede <b>“erişime izin ver ve başlat”</b> düğmesine basın (ya da ▶ Çalıştır\'a bir kez daha basın); onay verilince işlem kendiliğinden başlar.';$('#perm').style.display='';return}if(!(SHARE&&SHARE.on)&&window.devirDosya){try{await devirDosya(OUT,t=>{$('#st').innerHTML=t})}catch(e){}if(window.DEVR||RUN)return}RUN=true;await kvPut('run:'+ROOT.name,{at:Date.now(),retry:!!retryAll,done:false});STOP=false;STATS={ok:0};$('#go').style.display='none';$('#stop').style.display='';$('#stop').disabled=false;$('#stop').textContent='⏸ Durdur';
  const tick=setInterval(ui,1000);try{$('#st').textContent='Klasör taranıyor…';const all=[];await walk(ROOT,'',all);$('#kT').textContent=all.length;
   let ch=all.filter(x=>(!IDX[x.rel]||IDX[x.rel].s!==x.s)&&!(ODX[x.rel]&&ODX[x.rel].s===x.s));LASTP=Date.now();
   // (önce ucuz eleme) ana kodun zaten içe aldıkları
@@ -906,7 +906,7 @@ async function hfPick(kind){if(!window.showDirectoryPicker){st('<span class="er"
  try{const h=await window.showDirectoryPicker({mode:kind==='pool'?'read':'readwrite',id:kind==='pool'?'hz-havuz':'hz-json'});HF[kind]=h;await kvPut('hf_'+kind,h);hfUi()}catch(e){if(e.name!=='AbortError')st('<span class="er">Klasör seçilemedi: '+esc(e.message)+'</span>')}}
 async function hfWalk(d,base,out,skipDir){for await(const [n,ch] of d.entries()){if(HZ.stop)return;try{if(ch.kind==='directory'){if(/^(_ybhazir|_hazir|YB_Otomasyon_Kayit|_birlestirildi|_kilit|_isciler|_parca)$/.test(n)||n[0]==='.')continue;if(skipDir&&await ch.isSameEntry(skipDir))continue;await hfWalk(ch,base+n+'/',out,skipDir)}
   else if(/\.(pdf|txt)$/i.test(n)){const f=await ch.getFile();out.push({h:ch,rel:base+n,ss:sigOf(f),size:f.size})}}catch(e){}if(out.length%200===0)await sleep(0)}}
-async function hfGo(auto,sifirla){if(window.DEVR)return;await window.DEVIR_BEKLE;if(window.DEVR||HZ.run)return;if(!HF.pool||!HF.out){st('<span class="wa">Önce 📁 PDF havuzu ve 🗂 JSON klasörünü seçin.</span>');return}
+async function hfGo(auto,sifirla){if(window.DEVR)return;if(auto&&window.ON_ARA&&window.ON_ARA())return;await window.DEVIR_BEKLE;if(window.DEVR||HZ.run)return;if(!HF.pool||!HF.out){st('<span class="wa">Önce 📁 PDF havuzu ve 🗂 JSON klasörünü seçin.</span>');return}
  if(!await hfPerm(HF.pool,'read')||!await hfPerm(HF.out,'readwrite')){st('<span class="er">Klasör erişimine izin verilmedi.</span> “▶ Tara ve birleştir”e yeniden basıp izin verin.');return}
  if(window.devirDosya){try{await devirDosya(HF.out,t=>st(t))}catch(e){}if(window.DEVR||HZ.run)return}
  begin(0);HZ.mode='klasor';dbReset();const t0=Date.now();let bitti=false;try{localStorage.setItem(HF_YARIM,JSON.stringify({at:Date.now(),pool:HF.pool.name}))}catch(e){}
@@ -1219,4 +1219,139 @@ window.HZ_API={isRun:()=>HZ.run,mode:()=>HZ.run?HZ.mode:null,stop:()=>{HZ.stop=t
  tsUi();
 }catch(e){console.error('tekrar süzgeci',e)}})();
 </script>
+<!-- =====================================================================
+ ▦ GENİŞ EKRAN DÜZENİ (2026-12-18) — kartlar ekranın ortasında tek sütun olarak kalmaz;
+   ekran genişliğine göre 1 / 2 / 3 sütuna akıllıca dağılır. Kartlar yalnız yer değiştirir
+   (taşınır), içerikleri ve işlevleri aynen kalır; sonradan eklenen kartlar da kendi yerine gider.
+   Başlıktaki ▦ düğmesi düzeni Otomatik → Tek sütun arasında değiştirir (LS 'on_duzen').
+===================================================================== -->
+<style>
+:root{--pri:#0b5cad;--pri2:#0e7490;--bd:#e2e8f0;--bg:#eef2f7;--mut:#64748b;--sh:0 1px 2px rgba(15,23,42,.05),0 4px 14px rgba(15,23,42,.06)}
+body{background:radial-gradient(1200px 600px at 0 0,#e0f2fe 0,transparent 60%),radial-gradient(1000px 500px at 100% 0,#ecfeff 0,transparent 55%),var(--bg);background-attachment:fixed;-webkit-font-smoothing:antialiased}
+header{position:sticky;top:0;z-index:3000;padding:10px 22px;background:linear-gradient(90deg,#0b4f96,#0b5cad 40%,#0e7490);box-shadow:0 2px 12px rgba(11,92,173,.25)}
+header h1{font-size:17px;letter-spacing:.2px;white-space:nowrap}
+header>.sm:not(#hw){opacity:.85}
+#duzbtn{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:4px 12px;font:600 12px system-ui,Segoe UI,Arial;cursor:pointer;white-space:nowrap}
+#duzbtn:hover{background:rgba(255,255,255,.25)}
+main{max-width:none;margin:16px 0;padding:0 20px}
+.card{border:1px solid var(--bd);border-radius:14px;padding:16px 18px;box-shadow:var(--sh);transition:box-shadow .2s,border-color .2s}
+.card:hover{box-shadow:0 2px 4px rgba(15,23,42,.06),0 10px 26px rgba(15,23,42,.09)}
+.card h3{font-size:14.5px;letter-spacing:.2px;padding-bottom:8px;margin-bottom:10px;border-bottom:1px solid #f1f5f9}
+.btn{border-radius:10px;padding:7px 14px;transition:filter .15s,transform .05s,box-shadow .15s;box-shadow:0 1px 2px rgba(11,92,173,.18)}
+.btn:hover:not(:disabled){filter:brightness(1.08);box-shadow:0 3px 10px rgba(11,92,173,.22)}.btn:active:not(:disabled){transform:translateY(1px)}
+.btn.g{box-shadow:none}.btn.g:hover:not(:disabled){background:#eff6ff}
+select,input,textarea{border-radius:8px;border:1px solid #cbd5e1}select:focus,input:focus,textarea:focus{outline:2px solid #93c5fd;outline-offset:1px}
+.bar{height:9px;border-radius:999px}.bar i{background:linear-gradient(90deg,#0b5cad,#0e7490);border-radius:999px;transition:width .3s}
+.kpi{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}
+.kpi div{border-radius:11px;background:linear-gradient(180deg,#fff,#f8fafc)}
+th{background:#f1f5f9;font-weight:600;color:#334155}tbody tr:hover td{background:#f8fafc}
+/* sütunlar */
+#duz{display:flex;gap:16px;align-items:flex-start}
+#duz>.dcol{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
+#duz>.dcol>*{margin-bottom:16px}
+#duz.d3>.dcol.c3 .scr{max-height:calc(50vh - 120px);min-height:160px}
+#duz.d2>.dcol.c2 .scr{max-height:44vh}
+@media (max-width:899px){main{padding:0 10px}.kpi{grid-template-columns:repeat(3,1fr)}header>.sm{display:none}}
+</style>
+<script>
+(()=>{try{
+ const main=document.querySelector('main');if(!main)return;
+ const KEY='on_duzen';const tek=()=>{try{return localStorage.getItem(KEY)==='1'}catch(e){return false}};
+ // her kartın yeri: [sıra, 3 sütunda, 2 sütunda]
+ //  1. sütun: HERKÜL JSON aktarımı (en çok kullanılan) + Sipariş · 2. sütun: arşiv modu (Klasörler, Çalıştır)
+ //  3. sütun: izleme (Ayrıntılı gösterge, Takılan, İşlem günlüğü)
+ const by=(sel)=>{const e=document.querySelector(sel);return e&&e.closest('.card')};
+ const SLOT=c=>{
+  if(c.id==='hzc')return[10,1,1];
+  if(c===by('#pick'))return[20,2,2];
+  if(c===by('#go'))return[30,2,2];
+  if(c.id==='sipc')return[40,1,1];
+  if(c.id==='g2c')return[50,3,2];
+  if(c===by('#retry'))return[60,3,1];
+  if(c===by('#log'))return[70,3,1];
+  if(c.classList.contains('muted'))return[90,1,1];
+  return[80,3,2]};
+ const ORD=new Map();let seq=0;
+ const kartlar=()=>{const a=[...main.querySelectorAll(':scope>*:not(#duz),#duz>.dcol>*')];a.forEach(c=>{if(!ORD.has(c)){const s=SLOT(c);ORD.set(c,{o:s[0]*1000+(seq++),s})}});return a.sort((x,y)=>ORD.get(x).o-ORD.get(y).o)};
+ const wrap=document.createElement('div');wrap.id='duz';
+ let cur=-1;
+ function yerlestir(force){
+  const n=tek()?1:innerWidth>=1400?3:innerWidth>=900?2:1;
+  if(n===cur&&!force)return;cur=n;
+  const ks=kartlar();const sc=scrollY;
+  if(n===1){ks.forEach(c=>main.appendChild(c));wrap.remove()}
+  else{wrap.className='d'+n;wrap.innerHTML='';const cols=[];for(let i=0;i<n;i++){const d=document.createElement('div');d.className='dcol c'+(i+1);wrap.appendChild(d);cols.push(d)}
+   main.appendChild(wrap);ks.forEach(c=>{const s=ORD.get(c).s;cols[(n===3?s[1]:s[2])-1].appendChild(c)})}
+  scrollTo(0,sc);btnUi()}
+ // sonradan main'e doğrudan eklenen kartları da yerine gönder
+ new MutationObserver(m=>{if(cur>1&&m.some(r=>[...r.addedNodes].some(x=>x.nodeType===1&&x!==wrap)))yerlestir(true)}).observe(main,{childList:true});
+ const b=document.createElement('button');b.id='duzbtn';b.type='button';
+ function btnUi(){b.textContent=tek()?'▤ Tek sütun':`▦ Geniş düzen (${cur} sütun)`;b.title=tek()?'Kartları ekran genişliğine göre sütunlara dağıt':'Kartları tek sütunda alt alta göster'}
+ b.onclick=()=>{try{localStorage.setItem(KEY,tek()?'0':'1')}catch(e){}yerlestir(true)};
+ const hw=document.getElementById('hw');if(hw)hw.after(b);else document.querySelector('header')?.appendChild(b);
+ let t=0;addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(()=>yerlestir(false),120)});
+ yerlestir(true);
+}catch(e){console.error('geniş düzen',e)}})();
+</script>
+
+<!-- =====================================================================
+ ⏸ ARA VER / ▶ KALDIĞI YERDEN DEVAM ET (2026-12-18) — başlıktaki düğme:
+   • ⏸ Ara ver ve kaydet: çalışan iş (▶ Çalıştır ya da 📂 Tara ve birleştir) biten dosyalar kaydedilerek durdurulur.
+     Ara süresince hiçbir otomatik başlatma (açılışta devam, 30 dk'lık otomatik, sürekli tarama, tazeleme) çalışmaz;
+     sayfa / bilgisayar kapatılabilir. Durum localStorage 'on_ara' içinde saklanır.
+   • ▶ Kaldığı yerden devam et: ara verilen iş (ertesi gün de olsa) kaldığı yerden sürer — ana mod konumu ve
+     klasör modunun JSON'u zaten kayıtlı; yalnız kalan / yeni dosyalar okunur.
+   • Kullanıcı ▶ Çalıştır / ▶ Tara ve birleştir / Sıfırla / Takılanları yeniden dene'ye basarsa ara kendiliğinden kalkar.
+===================================================================== -->
+<style>
+#arabtn{border:0;border-radius:999px;padding:6px 14px;font:700 12.5px system-ui,Segoe UI,Arial;cursor:pointer;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+#arabtn.ara{background:#fbbf24;color:#422006}#arabtn.ara:hover{background:#f59e0b}
+#arabtn.devam{background:#22c55e;color:#052e16;animation:araNabiz 2s ease-in-out infinite}#arabtn.devam:hover{background:#16a34a;color:#fff}
+#arabtn:disabled{opacity:.7;cursor:default;animation:none}
+@keyframes araNabiz{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.6)}50%{box-shadow:0 0 0 8px rgba(34,197,94,0)}}
+#arainfo{display:none;margin:12px 20px 0;padding:10px 14px;border-radius:12px;background:#fffbeb;border:1px solid #fcd34d;color:#78350f;font-size:13px}
+</style>
+<script>
+(()=>{try{
+ const KEY='on_ara';
+ const oku=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}};
+ const yaz=v=>{try{v?localStorage.setItem(KEY,JSON.stringify(v)):localStorage.removeItem(KEY)}catch(e){}};
+ window.ON_ARA=()=>!!oku();
+ const api=()=>window.HZ_API||{isRun:()=>false,mode:()=>null};
+ const calisan=()=>RUN?'ana':(api().isRun()&&api().mode()==='klasor')?'klasor':api().isRun()?'hizli':null;
+ const zaman=t=>new Date(t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+ const AD={ana:'▶ Çalıştır (arşiv modu)',klasor:'📂 Tara ve birleştir (klasör modu)'};
+ const dgs=m=>{try{dg('işlem',m)}catch(e){}};
+ const b=document.createElement('button');b.id='arabtn';b.type='button';
+ const info=document.createElement('div');info.id='arainfo';
+ const hdr=document.querySelector('header');(document.getElementById('duzbtn')||document.getElementById('hw')||hdr.lastChild).before(b);hdr.after(info);
+ let kaydediliyor=false;
+ function ui(){const a=oku(),c=calisan();
+  if(kaydediliyor){b.className='ara';b.disabled=true;b.textContent='⏳ Kaydediliyor…';return}
+  b.disabled=false;
+  if(a&&!c){b.className='devam';b.textContent='▶ Kaldığı yerden devam et';b.title=`Ara: ${zaman(a.at)}${a.mode?' · '+AD[a.mode]:''} — bastığınızda iş kaldığı yerden sürer`;
+   info.style.display='block';info.innerHTML=`⏸ <b>Ara verildi</b> (${zaman(a.at)})${a.mode?` — ${AD[a.mode]}`:''}${a.n!=null?` · o ana kadar <b>${a.n}</b> dosya kaydedildi`:''}. Otomatik başlatmalar beklemede. Devam etmek için başlıktaki <b>▶ Kaldığı yerden devam et</b>'e basın.`}
+  else{b.className='ara';b.textContent='⏸ Ara ver ve kaydet';b.title=c?'Çalışan iş, biten dosyalar kaydedilerek durdurulur; sonra (ertesi gün de olsa) kaldığı yerden devam edebilirsiniz':'Otomatik başlatmalar (30 dk’lık otomatik, sürekli tarama) ara süresince çalışmaz';info.style.display='none'}}
+ const bekle=async(f,ms)=>{const t=Date.now();while(!f()&&Date.now()-t<ms)await new Promise(r=>setTimeout(r,300))};
+ async function araVer(){const c=calisan();
+  if(c==='hizli'){if(!confirm('Hızlı mod (sürükle-bırak) sonradan sürdürülemez: biten dosyalar JSON olarak indirilir, kalanlar için dosyaları yeniden bırakmanız gerekir. Durdurulsun mu?'))return}
+  const n0=c==='ana'&&typeof STATS!=='undefined'?STATS.ok:null;
+  yaz({at:Date.now(),mode:c==='hizli'?null:c,n:n0});kaydediliyor=!!c;ui();
+  if(c==='ana'){const s=$('#stop');if(s&&!s.disabled)s.click();await bekle(()=>!RUN,10*60e3)}
+  else if(c){const s=$('#hzstop');if(s)s.click();await bekle(()=>!api().isRun(),10*60e3)}
+  const a=oku();if(a&&c==='ana'&&typeof STATS!=='undefined'){a.n=STATS.ok;yaz(a)}
+  kaydediliyor=false;ui();dgs('⏸ Ara verildi'+(c?' — '+AD[c]+' kaydedilerek durduruldu':'')+'; ▶ Kaldığı yerden devam et ile sürer')}
+ async function devam(){const a=oku();yaz(null);ui();dgs('▶ Aradan dönüldü — kaldığı yerden devam ediliyor');
+  if(a&&a.mode==='ana'){const g=$('#go');if(g)g.click()}
+  else if(a&&a.mode==='klasor'){const g=$('#hfgo');if(g)g.click()}
+  else{const s=document.getElementById('st');if(s)s.innerHTML='▶ Ara kaldırıldı — otomatik çalışmalar yeniden açık.'}}
+ b.onclick=()=>{if(b.disabled)return;(oku()&&!calisan())?devam():araVer()};
+ // kullanıcı bir işi elle başlatırsa ara kalkar
+ document.addEventListener('click',e=>{if(e.target===b||!oku())return;if(e.target.closest&&e.target.closest('#go,#hfgo,#retry,#gosifir,#hfsifir,#hzf,#hzd,#hzdrop')){yaz(null);ui()}},true);
+ // ana modun ⏸ Durdur'u ve klasör modunun ⏹ Durdur'u da ara sayılır → devam düğmesi çıkar
+ document.addEventListener('click',e=>{if(e.target===b||kaydediliyor)return;const t=e.target.closest&&e.target.closest('#stop,#hzstop');if(!t)return;const c=calisan();if(c==='ana'||c==='klasor'){yaz({at:Date.now(),mode:c,n:c==='ana'&&typeof STATS!=='undefined'?STATS.ok:null});setTimeout(ui,50)}},true);
+ setInterval(ui,1000);ui();
+}catch(e){console.error('ara ver',e)}})();
+</script>
+
 </body></html>
