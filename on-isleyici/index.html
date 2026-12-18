@@ -1223,7 +1223,7 @@ window.HZ_API={isRun:()=>HZ.run,mode:()=>HZ.run?HZ.mode:null,stop:()=>{HZ.stop=t
  ▦ GENİŞ EKRAN DÜZENİ (2026-12-18) — kartlar ekranın ortasında tek sütun olarak kalmaz;
    ekran genişliğine göre 1 / 2 / 3 sütuna akıllıca dağılır. Kartlar yalnız yer değiştirir
    (taşınır), içerikleri ve işlevleri aynen kalır; sonradan eklenen kartlar da kendi yerine gider.
-   Başlıktaki ▦ düğmesi düzeni Otomatik → Tek sütun arasında değiştirir (LS 'on_duzen').
+   Başlıktaki düzen düğmesi: ▭ Sekmeler (varsayılan; her kutu ayrı sekme, LS 'on_sekme') → ▦ Sütunlar → ▤ Tek sütun (LS 'on_duzen').
 ===================================================================== -->
 <style>
 :root{--pri:#0b5cad;--pri2:#0e7490;--bd:#e2e8f0;--bg:#eef2f7;--mut:#64748b;--sh:0 1px 2px rgba(15,23,42,.05),0 4px 14px rgba(15,23,42,.06)}
@@ -1251,47 +1251,81 @@ th{background:#f1f5f9;font-weight:600;color:#334155}tbody tr:hover td{background
 #duz>.dcol>*{margin-bottom:16px}
 #duz.d3>.dcol.c3 .scr{max-height:calc(50vh - 120px);min-height:160px}
 #duz.d2>.dcol.c2 .scr{max-height:44vh}
+/* sekmeler */
+#sekbar{position:sticky;top:46px;z-index:2900;display:flex;gap:4px;flex-wrap:wrap;margin:0 0 16px;padding:6px;background:rgba(255,255,255,.85);backdrop-filter:blur(8px);border:1px solid var(--bd);border-radius:14px;box-shadow:var(--sh)}
+#sekbar button{border:0;background:transparent;color:#334155;font:600 13px system-ui,Segoe UI,Arial;padding:8px 14px;border-radius:10px;cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap;transition:background .15s,color .15s}
+#sekbar button:hover{background:#eff6ff;color:var(--pri)}
+#sekbar button.on{background:linear-gradient(90deg,#0b5cad,#0e7490);color:#fff;box-shadow:0 2px 8px rgba(11,92,173,.3)}
+#sekbar .rz{font-size:11px;min-width:18px;padding:1px 6px;border-radius:999px;background:#e2e8f0;color:#334155;text-align:center}
+#sekbar .rz.er{background:#fee2e2;color:#b42318}#sekbar .rz.ok{background:transparent;color:#22c55e;animation:araNabiz 2s infinite}
+#sekbar button.on .rz{background:rgba(255,255,255,.25);color:#fff}
+main.sekmeli>.card.sekgizli{display:none}
+main.sekmeli .scr{max-height:calc(100vh - 260px)}
 @media (max-width:899px){main{padding:0 10px}.kpi{grid-template-columns:repeat(3,1fr)}header>.sm{display:none}}
 </style>
 <script>
 (()=>{try{
  const main=document.querySelector('main');if(!main)return;
- const KEY='on_duzen';const tek=()=>{try{return localStorage.getItem(KEY)==='1'}catch(e){return false}};
- // her kartın yeri: [sıra, 3 sütunda, 2 sütunda]
- //  1. sütun: HERKÜL JSON aktarımı (en çok kullanılan) + Sipariş · 2. sütun: arşiv modu (Klasörler, Çalıştır)
- //  3. sütun: izleme (Ayrıntılı gösterge, Takılan, İşlem günlüğü)
+ // düzen: 'sekme' (varsayılan — her kutu ayrı sekme) · 'genis' (1/2/3 sütun) · 'tek' (alt alta)
+ const KEY='on_duzen',SKEY='on_sekme',MODS=['sekme','genis','tek'];
+ const mod=()=>{let v=null;try{v=localStorage.getItem(KEY)}catch(e){}if(v==='1')v='tek';return MODS.includes(v)?v:'sekme'};
+ // her kutunun yeri: [sıra, 3 sütunda, 2 sütunda, sekme anahtarı, sekme adı]
+ //  sütunlar — 1: HERKÜL JSON aktarımı + Sipariş · 2: arşiv modu (Klasörler, Çalıştır) · 3: izleme (gösterge, takılan, günlük)
  const by=(sel)=>{const e=document.querySelector(sel);return e&&e.closest('.card')};
  const SLOT=c=>{
-  if(c.id==='hzc')return[10,1,1];
-  if(c===by('#pick'))return[20,2,2];
-  if(c===by('#go'))return[30,2,2];
-  if(c.id==='sipc')return[40,1,1];
-  if(c.id==='g2c')return[50,3,2];
-  if(c===by('#retry'))return[60,3,1];
-  if(c===by('#log'))return[70,3,1];
-  if(c.classList.contains('muted'))return[90,1,1];
-  return[80,3,2]};
+  if(c.id==='hzc')return[10,1,1,'herkul','⚡ HERKÜL JSON aktarımı'];
+  if(c===by('#pick'))return[20,2,2,'klasor','📁 Klasörler'];
+  if(c===by('#go'))return[30,2,2,'calistir','▶ Çalıştır'];
+  if(c.id==='sipc')return[40,1,1,'siparis','📥 Sipariş'];
+  if(c.id==='g2c')return[50,3,2,'gosterge','📊 Ayrıntılı gösterge'];
+  if(c===by('#retry'))return[60,3,1,'takilan','⚠ Takılan / okunamayan'];
+  if(c===by('#log'))return[70,3,1,'gunluk','📜 İşlem günlüğü'];
+  if(c.classList.contains('muted'))return[90,1,1,'nasil','ℹ Nasıl çalışır'];
+  const h=c.querySelector('h3');return[80,3,2,'k'+(c.id||seq),(h?h.textContent:'Kutu').trim().slice(0,28)]};
  const ORD=new Map();let seq=0;
- const kartlar=()=>{const a=[...main.querySelectorAll(':scope>*:not(#duz),#duz>.dcol>*')];a.forEach(c=>{if(!ORD.has(c)){const s=SLOT(c);ORD.set(c,{o:s[0]*1000+(seq++),s})}});return a.sort((x,y)=>ORD.get(x).o-ORD.get(y).o)};
+ const kartlar=()=>{const a=[...main.querySelectorAll(':scope>*:not(#duz):not(#sekbar),#duz>.dcol>*')];a.forEach(c=>{if(!ORD.has(c)){const s=SLOT(c);ORD.set(c,{o:s[0]*1000+(seq++),s})}});return a.sort((x,y)=>ORD.get(x).o-ORD.get(y).o)};
  const wrap=document.createElement('div');wrap.id='duz';
- let cur=-1;
+ const bar=document.createElement('nav');bar.id='sekbar';
+ const aktif=()=>{try{return localStorage.getItem(SKEY)||'herkul'}catch(e){return'herkul'}};
+ let cur='',lastKey='';
+ // sekme rozetleri: takılan sayısı, günlük satırı, çalışıyor işareti
+ function rozet(k){try{
+  if(k==='takilan'){const n=document.querySelectorAll('#skl tr').length;return n?`<b class="rz er">${n}</b>`:''}
+  if(k==='gunluk'){const n=document.querySelectorAll('#log tr').length;return n?`<b class="rz">${n>999?'999+':n}</b>`:''}
+  if(k==='calistir'&&typeof RUN!=='undefined'&&RUN)return'<b class="rz ok">●</b>';
+  if(k==='herkul'&&window.HZ_API&&HZ_API.isRun())return'<b class="rz ok">●</b>';
+ }catch(e){}return''}
+ function sekmeUi(){if(cur!=='sekme')return;const ak=aktif();const ks=kartlar();let bulundu=ks.some(c=>ORD.get(c).s[3]===ak);const ak2=bulundu?ak:'herkul';
+  ks.forEach(c=>c.classList.toggle('sekgizli',ORD.get(c).s[3]!==ak2));
+  bar.querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.k===ak2);const r=b.querySelector('.rzk');const h=rozet(b.dataset.k);if(r.innerHTML!==h)r.innerHTML=h})}
+ function sekmeAc(k){try{localStorage.setItem(SKEY,k)}catch(e){}sekmeUi();scrollTo({top:0})}
+ window.ON_SEKME=sekmeAc;
  function yerlestir(force){
-  const n=tek()?1:innerWidth>=1400?3:innerWidth>=900?2:1;
-  if(n===cur&&!force)return;cur=n;
-  const ks=kartlar();const sc=scrollY;
-  if(n===1){ks.forEach(c=>main.appendChild(c));wrap.remove()}
-  else{wrap.className='d'+n;wrap.innerHTML='';const cols=[];for(let i=0;i<n;i++){const d=document.createElement('div');d.className='dcol c'+(i+1);wrap.appendChild(d);cols.push(d)}
+  const m=mod(),n=m==='tek'?1:m==='sekme'?0:innerWidth>=1400?3:innerWidth>=900?2:1;const key=m+n;
+  if(key===lastKey&&!force)return;lastKey=key;
+  const ks=kartlar();const sc=scrollY;cur=m;wrap._n=n;
+  ks.forEach(c=>c.classList.remove('sekgizli'));main.classList.toggle('sekmeli',m==='sekme');
+  if(m==='sekme'){wrap.remove();main.prepend(bar);ks.forEach(c=>main.appendChild(c));
+   bar.innerHTML=ks.map(c=>{const s=ORD.get(c).s;return`<button type="button" data-k="${s[3]}">${s[4]}<span class="rzk"></span></button>`}).join('');
+   bar.querySelectorAll('button').forEach(b=>b.onclick=()=>sekmeAc(b.dataset.k));const hd=document.querySelector('header');if(hd)bar.style.top=(hd.offsetHeight+6)+'px';sekmeUi()}
+  else if(n===1){bar.remove();ks.forEach(c=>main.appendChild(c));wrap.remove()}
+  else{bar.remove();wrap.className='d'+n;wrap.innerHTML='';const cols=[];for(let i=0;i<n;i++){const d=document.createElement('div');d.className='dcol c'+(i+1);wrap.appendChild(d);cols.push(d)}
    main.appendChild(wrap);ks.forEach(c=>{const s=ORD.get(c).s;cols[(n===3?s[1]:s[2])-1].appendChild(c)})}
-  scrollTo(0,sc);btnUi()}
- // sonradan main'e doğrudan eklenen kartları da yerine gönder
- new MutationObserver(m=>{if(cur>1&&m.some(r=>[...r.addedNodes].some(x=>x.nodeType===1&&x!==wrap)))yerlestir(true)}).observe(main,{childList:true});
+  scrollTo(0,m==='sekme'?0:sc);btnUi();if(typeof OBS!=='undefined')OBS.takeRecords()}
+ // sonradan main'e doğrudan eklenen kutuları da yerine (ya da yeni sekmeye) gönder
+ //  (kendi taşımalarımız takeRecords ile yok sayılır → döngü olmaz)
+ const OBS=new MutationObserver(m=>{if(cur!=='tek'&&m.some(r=>[...r.addedNodes].some(x=>x.nodeType===1&&x!==wrap&&x!==bar&&!ORD.has(x))))yerlestir(true)});OBS.observe(main,{childList:true});
  const b=document.createElement('button');b.id='duzbtn';b.type='button';
- function btnUi(){b.textContent=tek()?'▤ Tek sütun':`▦ Geniş düzen (${cur} sütun)`;b.title=tek()?'Kartları ekran genişliğine göre sütunlara dağıt':'Kartları tek sütunda alt alta göster'}
- b.onclick=()=>{try{localStorage.setItem(KEY,tek()?'0':'1')}catch(e){}yerlestir(true)};
+ const ETK={sekme:'▭ Sekmeler',genis:'▦ Sütunlar',tek:'▤ Tek sütun'};
+ function btnUi(){const m=mod();b.textContent=ETK[m]+(m==='genis'?` (${wrap._n})`:'');b.title='Düzen: Sekmeler → Sütunlar → Tek sütun (tıklayınca sıradakine geçer)'}
+ b.onclick=()=>{const m=MODS[(MODS.indexOf(mod())+1)%MODS.length];try{localStorage.setItem(KEY,m)}catch(e){}yerlestir(true)};
  const hw=document.getElementById('hw');if(hw)hw.after(b);else document.querySelector('header')?.appendChild(b);
  let t=0;addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(()=>yerlestir(false),120)});
+ // klavye: Ctrl+1…9 ile sekmeler
+ addEventListener('keydown',e=>{if(cur!=='sekme'||!e.ctrlKey||e.altKey||e.shiftKey)return;const i=+e.key;if(!(i>=1&&i<=9))return;const bt=bar.querySelectorAll('button')[i-1];if(bt){e.preventDefault();sekmeAc(bt.dataset.k)}});
+ setInterval(sekmeUi,1000);
  yerlestir(true);
-}catch(e){console.error('geniş düzen',e)}})();
+}catch(e){console.error('düzen',e)}})();
 </script>
 
 <!-- =====================================================================
