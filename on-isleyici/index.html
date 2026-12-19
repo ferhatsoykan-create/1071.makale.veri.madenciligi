@@ -1451,7 +1451,8 @@ main.sekmeli .scr{max-height:calc(100vh - 260px)}
  const api=()=>window.HZ_API||{isRun:()=>false,mode:()=>null,prog:()=>({}),pool:()=>null};
  const zm=t=>new Date(t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
  const durum=()=>{const a=api();const mod=(typeof RUN!=='undefined'&&RUN)?'ana':a.isRun()?a.mode():null;return Object.assign({mod,ara:!!(window.ON_ARA&&ON_ARA()),havuz:a.pool&&a.pool()},mod&&a.prog?a.prog():{})};
- const herkulUrl=()=>/github\.io$/.test(location.hostname)?location.origin+'/1071.makale.veri.madenciligi/':'../';
+ // r93: taşınabilir pakette (127.0.0.1, uygulama/yb_on_isleyici.html) HERKÜL aynı klasörde herkul.html olarak durur → aynı adres, canlı bağlantı çalışır
+ const herkulUrl=()=>/github\.io$/.test(location.hostname)?location.origin+'/1071.makale.veri.madenciligi/':/yb_on_isleyici\.html$/i.test(location.pathname)?'herkul.html':'../';
  const canli=()=>H.on&&Date.now()-H.son<30e3;
  const b=document.createElement('button');b.id='hkbag';b.type='button';
  const pan=document.createElement('div');pan.id='hkpan';
