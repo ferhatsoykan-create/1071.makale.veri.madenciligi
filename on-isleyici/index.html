@@ -1049,6 +1049,39 @@ $('#hfauto').checked=localStorage.getItem('hf_auto')==='1';$('#hfauto').onchange
 window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
 window.addEventListener('drop',async e=>{if(!e.dataTransfer||!e.dataTransfer.files.length||e.defaultPrevented)return;e.preventDefault();go(await dropList(e))});
 window.addEventListener('beforeunload',e=>{if(HZ.run){e.preventDefault();e.returnValue=''}});
+// 💾 JSON DIŞA AKTAR — Ön İşleyici'de o ana kadar oluşturulmuş tüm hazır veriyi tek tıkla HERKÜL paketi (.json) olarak indirir.
+//   Kaynaklar (aynı kaynak dosya + hasta için en yeni kayıt kalır, tekrar olmaz): bellekteki güncel veri (hızlı / klasör modu)
+//   + JSON klasöründeki herkul_veri_*.json'lar + arşiv › _hazir içindeki .ybj hazır verileri (▶ Çalıştır ile üretilenler).
+//   Bellekteki çalışma deposu bozulmaz: geçici depoda birleştirilir, iş bitince eski hâline döner. Kaynak dosyalara dokunulmaz.
+async function disaAktar(){const b=$('#hzexp');if(b.disabled)return;
+ const izin=async(d,m)=>{if(!d)return false;try{if(await d.queryPermission({mode:m})==='granted')return true;return await d.requestPermission({mode:m})==='granted'}catch(e){return false}};
+ // tarama sürerken depo değişmesin diye geçici depoya geçilmez: o ana kadarki bellek verisi indirilir
+ if(HZ.run){if(!DB.M.size){st('<span class="wa">Tarama sürüyor; henüz dışa aktarılacak kayıt oluşmadı.</span>');return}
+  const B=build({disaAktar:1});const base='herkul_disa_aktarim_'+stamp();for(let i=0;i<B.length;i++){dl(B[i],base+(B.length>1?`_${i+1}of${B.length}`:'')+'.json');await sleep(400)}
+  return}
+ // izinleri tıklamanın hemen ardından iste (tarayıcı yalnız kullanıcı tıklamasında sorar)
+ const okJ=await izin(HF.out,'read'),okH=(typeof OUT!=='undefined'&&OUT)?await izin(OUT,'read'):false;
+ b.disabled=true;HZ.run=true;HZ.mode='disa';const eski=b.textContent;b.textContent='⏳ Hazırlanıyor…';
+ const yedek={M:DB.M,FROM:DB.FROM,SS:DB.SS,atl:DB.atl,ekg:DB.ekg,dirty:DB.dirty};const t0=Date.now();let nJ=0,nH=0,hata=0;
+ try{dbReset();DB.atl={...yedek.atl};DB.ekg={...yedek.ekg};
+  for(const [k,v] of yedek.M){DB.M.set(k,v);if(!DB.FROM.has(v.from))DB.FROM.set(v.from,new Set());DB.FROM.get(v.from).add(k)}
+  const nB=DB.M.size;
+  if(okJ){for await(const [n,h] of HF.out.entries()){if(h.kind!=='file'||!isOut(n))continue;st(`💾 Dışa aktarım hazırlanıyor · JSON klasörü okunuyor: <b>${esc(n)}</b>…`);
+   try{if(await readPack(await h.getFile())>0)nJ++}catch(e){hata++}await sleep(0)}}
+  if(okH){let i=0;for await(const [n,h] of OUT.entries()){if(h.kind!=='file'||!/\.ybj$/i.test(n))continue;
+   try{const o=JSON.parse(await (await h.getFile()).text());if(o&&o.fmt==='ybj1'&&dbAdd(o))nH++}catch(e){hata++}
+   if(++i%50===0){st(`💾 Dışa aktarım hazırlanıyor · arşiv › _hazir: <b>${i}</b> dosya okundu…`);await sleep(0)}}}
+  if(!DB.M.size){st('<span class="wa">Dışa aktarılacak veri bulunamadı.</span> Önce PDF/TXT işleyin ya da 🗂 JSON klasörünü / 🗄 arşiv kayıt klasörünü seçin.');return}
+  const n=DB.M.size,B=build({disaAktar:1}),base='herkul_disa_aktarim_'+stamp();
+  for(let i=0;i<B.length;i++){dl(B[i],base+(B.length>1?`_${i+1}of${B.length}`:'')+'.json');await sleep(400)}
+  const kay=[nB?`bellekten ${nB}`:'',nJ?`${nJ} JSON dosyasından`:'',nH?`_hazir'dan ${nH} yeni kayıt`:''].filter(Boolean).join(' + ');
+  st(`<span class="ok">✓ JSON dışa aktarıldı:</span> <b>${n}</b> kayıt → <b>${base}${B.length>1?` (${B.length} parça)`:''}.json</b> (İndirilenler) · ${kay||'—'}${hata?` · <span class="wa">${hata} dosya okunamadı</span>`:''} · ${((Date.now()-t0)/1000).toFixed(1)} sn. HERKÜL'de <b>İçe Aktar</b>'a sürükleyin.`)}
+ catch(e){st(`<span class="er">Dışa aktarım yapılamadı: ${esc(String(e&&e.message||e))}</span>`)}
+ finally{Object.assign(DB,yedek);HZ.run=false;b.disabled=false;b.textContent=eski}}
+{const h=$('#hzc h3');h.style.display='flex';h.style.alignItems='center';h.style.gap='8px';
+ const b=document.createElement('button');b.className='btn';b.id='hzexp';b.type='button';b.textContent='💾 JSON dışa aktar';b.style.marginLeft='auto';
+ b.title='Şu ana kadar oluşturulmuş tüm hazır veriyi (bellek + JSON klasörü + arşiv › _hazir) tek HERKÜL JSON dosyası olarak indirir';
+ h.appendChild(b);b.onclick=disaAktar}
 window.HZ_TEST={DB,dbReset,readPack,saveDir,hfGo,HF,hfUi};
 window.HZ_API={isRun:()=>HZ.run,mode:()=>HZ.run?HZ.mode:null,stop:()=>{HZ.stop=true},out:()=>HF.out,prog:()=>({done:HZ.done,total:HZ.total,kayit:DB.M.size}),pool:()=>HF.pool&&HF.pool.name,
  // r92: HERKÜL'ün “Ön İşleyici'den güncelle” düğmesi için — bellekteki güncel veri paketi ya da JSON klasöründeki son hâl
