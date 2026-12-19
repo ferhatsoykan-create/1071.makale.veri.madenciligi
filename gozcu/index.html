@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🛰 Gözcü — HERKÜL ve Ön İşleyici denetimi</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,Segoe UI,Arial;background:#0b1220;color:#e2e8f0}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;background:linear-gradient(90deg,#0e7490,#0b4f63);color:#fff}
+header h1{margin:0;font-size:20px}header .s{opacity:.85;font-size:13px}header .sp{flex:1}
+#saat{font:700 13px ui-monospace,Consolas,monospace}
+main{padding:18px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px}
+.kart{background:#111a2e;border:1px solid #1e293b;border-radius:14px;padding:16px}
+.kart h2{margin:0 0 8px;font-size:17px;display:flex;align-items:center;gap:8px}
+.dur{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800}
+.iyi{background:#14532d;color:#bbf7d0}.uyari{background:#78350f;color:#fde68a}.kotu{background:#7f1d1d;color:#fecaca}.yok{background:#334155;color:#cbd5e1}
+.sat{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed #1e293b;font-size:13px}.sat b{color:#f8fafc}
+button{border:1px solid #22d3ee;background:#0e7490;color:#fff;border-radius:8px;padding:6px 12px;font:700 12.5px system-ui,Segoe UI,Arial;cursor:pointer;margin:8px 6px 0 0}
+button.g{background:transparent;color:#67e8f9}
+#log{grid-column:1/-1}#olay{max-height:340px;overflow:auto;font:12.5px ui-monospace,Consolas,monospace}
+#olay div{padding:3px 0;border-bottom:1px solid #1e293b}.m{color:#94a3b8;font-size:12px}
+#engel{display:none;margin:0 20px;margin-top:14px;padding:10px 14px;border-radius:10px;background:#78350f;color:#fde68a;font-weight:600}
+</style></head><body>
+<header><h1>🛰 Gözcü</h1><span class="s">HERKÜL ve Ön İşleyici'yi dakikada bir denetler · hata vereni yeniler · durmuş olanı çalıştırır · kapananı açar</span><span class="sp"></span><span id="saat"></span></header>
+<div id="engel"></div>
+<main>
+ <div class="kart" id="k_ana"></div>
+ <div class="kart" id="k_on"></div>
+ <div class="kart" id="log"><h2>📜 Olaylar</h2><div class="m" style="margin-bottom:6px">Bu sekmeyi açık bırakın (arka planda da çalışır). İki program da Gözcü'yü görür; Gözcü kapanırsa onu yeniden açarlar.
+ Kesintisiz çalışma için Chrome'da bu siteye <b>açılır pencere izni</b> verin ve Ayarlar › Performans › <b>“Bu siteleri her zaman etkin tut”</b> listesine ekleyin; klasör izinlerinde <b>“her ziyarette izin ver”</b>i seçin.</div><div id="olay"></div></div>
+</main>
+<script>
+// =====================================================================
+// r98 — 🛰 GÖZCÜ: HERKÜL ↔ ÖN İŞLEYİCİ ↔ GÖZCÜ üçlü denetim (1071 deposu gozcu/index.html)
+//  Kanal: 'yb-nobet' (HERKÜL ve Ön İşleyici <head>'indeki YB-NÖBET modülü ile aynı). Gözcü from:'gozcu' ile konuşur.
+//  • 5 sn'de bir kendi nabzını yollar; iki programın nabızlarını (sağlık raporu) dinler.
+//  • DAKİKADA BİR denetim:
+//     – kapalı (hiç nabız yok / kapatıldı ve 20 sn'de dönmedi / 3 dk yanıtsız) → açar (noopener, ayrı süreç)
+//     – yanıtsız (görünürde 60 sn, arka planda 4 dk nabız yok) → 'yenilen' komutu
+//     – hata (5 dk'da 5+), takıldı, 150 sn'de açılamadı → 'yenilen'; sürerse zorla yenile, sonra yeniden aç (kademeli)
+//     – boşta (çalışmıyor) → 'calistir' (program yalnız yeni/değişen dosya varsa tarar)
+//  • Kendisi de 60 sn'de 8+ hata alırsa yenilenir. Açma sınırı: program başına 90 sn'de 1, saatte 6.
+// =====================================================================
+(()=>{
+const ID='gz-'+Math.random().toString(36).slice(2,8),T0=Date.now();
+const github=/github\.io$/.test(location.hostname);
+const P={
+ ana:{ad:'HERKÜL',pen:'yb_herkul',url:()=>github?location.origin+'/1071.makale.veri.madenciligi/':'../',L:new Map(),gitti:0,istek:0,acT:0,son:null},
+ on:{ad:'Ön İşleyici',pen:'yb_on_isleyici',url:()=>github?location.origin+'/1071.makale.veri.madenciligi/on-isleyici/':'../on-isleyici/',L:new Map(),gitti:0,istek:0,acT:0,son:null}};
+let OL=[];try{OL=JSON.parse(localStorage.getItem('ybn_gozcu_olay')||'[]')}catch(e){}
+const zm=t=>t?new Date(t).toLocaleTimeString('tr-TR'):'—',sn=ms=>Math.round(ms/1000);
+const h=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function olay(tur,msg){OL.unshift({t:Date.now(),tur,msg});if(OL.length>200)OL.length=200;try{localStorage.setItem('ybn_gozcu_olay',JSON.stringify(OL))}catch(e){}ciz()}
+let bc=null;try{bc=new BroadcastChannel('yb-nobet')}catch(e){document.body.insertAdjacentHTML('afterbegin','<div style="padding:20px;color:#fecaca">Bu tarayıcı BroadcastChannel desteklemiyor — Chrome / Edge kullanın.</div>')}
+const say=m=>{try{bc&&bc.postMessage(Object.assign({nobet:1,from:'gozcu',id:ID},m))}catch(e){}};
+try{localStorage.setItem('ybn_gozcu','1')}catch(e){}
+try{navigator.locks&&navigator.locks.request('yb-calisiyor-gozcu-'+ID,()=>new Promise(()=>{}))}catch(e){}
+// ---- gelen ----
+if(bc)bc.onmessage=e=>{const m=e.data;if(!m||!m.nobet||!P[m.from])return;const A=P[m.from],now=Date.now();
+ let x=A.L.get(m.id);
+ if(m.t==='gitti'){if(x){A.L.delete(m.id);A.gitti=now;olay('bilgi',`${A.ad} kapatıldı / yenileniyor`)}ciz();return}
+ if(!x){x={id:m.id,ilk:now,son:now};A.L.set(m.id,x);olay('bilgi',`${A.ad} görüldü`)}
+ x.son=now;
+ if(m.t==='nabiz'){x.d=m.d;x.uyku=0;if(x.kayip){x.kayip=0;olay('bilgi',`${A.ad} yeniden yanıt veriyor`)}}
+ else if(m.t==='uyku')x.uyku=1;
+ else if(m.t==='yenileniyor'){x.yen=now;olay('bilgi',`${A.ad} kendini yeniliyor: ${m.neden||''}`)}
+ ciz()};
+// ---- durum ----
+function enIyi(A){const L=[...A.L.values()].sort((a,b)=>b.son-a.son);return L[0]||null}
+function durum(A){const now=Date.now(),x=enIyi(A);
+ if(!x)return{s:'yok',t:A.gitti&&now-A.gitti<20e3?'yenileniyor / kapandı':'açık değil'};
+ const d=x.d||{},sinir=(d.gizli||x.uyku)?240e3:60e3,ses=now-x.son;
+ if(x.yen&&now-x.yen<120e3)return{s:'uyari',t:'yenileniyor',x};
+ if(ses>sinir)return{s:'kotu',t:`yanıt vermiyor (${sn(ses)} sn)`,x};
+ if(d.takildi)return{s:'uyari',t:d.takildi,x};
+ if(d.hata>=5)return{s:'uyari',t:`son 5 dk'da ${d.hata} hata`,x};
+ if(!d.hazir&&d.acik>150e3)return{s:'kotu',t:'açılış tamamlanamadı',x};
+ return{s:'iyi',t:d.mesgul?'çalışıyor (tarama sürüyor)':'boşta',x}}
+// ---- eylemler ----
+function ac(A,neden,jest){const now=Date.now(),k='ybn_ac_'+(A===P.ana?'ana':'on');let r=[];try{r=JSON.parse(localStorage.getItem(k)||'[]')}catch(e){}r=r.filter(t=>now-t<60*60e3);
+ if(!jest&&((r.length&&now-r[r.length-1]<90e3)||r.length>=6))return false;r.push(now);try{localStorage.setItem(k,JSON.stringify(r))}catch(e){}
+ try{window.open(A.url(),A.pen,'noopener')}catch(e){}A.acT=now;olay('yenile',`${A.ad} ${neden} — açılıyor`);
+ setTimeout(()=>{if(durum(A).s==='yok'){engel(true);olay('uyari',`${A.ad} açılamadı — tarayıcı açılır pencereyi engellemiş olabilir`)}else engel(false)},15e3);return true}
+function engel(on){const e=document.getElementById('engel');e.style.display=on?'block':'none';
+ e.innerHTML=on?'⚠ Tarayıcı açılır pencereyi engelledi. Bu sayfaya bir kez tıklayın — kapalı program açılır. Kalıcı çözüm: adres çubuğundaki engellenen pencere simgesinden <b>“bu siteden açılır pencerelere her zaman izin ver”</b>.':''}
+document.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;for(const A of Object.values(P))if(durum(A).s==='yok')ac(A,'açık değildi (tıklamayla)',true)},true);
+// Kişinin verdiği yetkiyle kademeli müdahale: sorun sürdükçe bir üst adıma geçilir, program mutlaka yeniden çalışır hâle getirilir.
+//  yanıtsız: 1) yenile komutu → 90 sn: ZORLA yenile (programın kendi sınırlarını aşar) → 3 dk: yeni sekmede yeniden aç
+//  sorunlu (hata / takıldı / açılamadı): 1) yenile → 3 dk sürerse ZORLA yenile → 6 dk sürerse yeniden aç
+//  ⏸ ara verilmiş: 2 dk sonra ZORLA çalıştır (ara kaldırılır) · boşta: çalıştır (yeni/değişen dosya varsa tarar)
+function denetim(){const now=Date.now();if(now-T0<10e3)return;
+ for(const A of Object.values(P)){const D=durum(A),kim=A===P.ana?'ana':'on';A.son=now;
+  if(D.s==='yok'){A.sorunT=0;if(A.gitti&&now-A.gitti<20e3)continue;ac(A,'açık değildi');continue}
+  const x=D.x,d=x.d||{},t=d.tarama||{};
+  if(x.yen&&now-x.yen<120e3)continue;
+  if(D.s==='kotu'&&/yanıt vermiyor/.test(D.t)){
+   if(!x.kayip){x.kayip=now;x.adim=1;olay('uyari',`${A.ad} ${D.t} — yenilenmesi istendi`);say({t:'yenilen',hedef:x.id,neden:'Gözcü: '+D.t})}
+   else if(x.adim===1&&now-x.kayip>90e3){x.adim=2;olay('uyari',`${A.ad} hâlâ yanıt vermiyor — ZORLA yenileniyor`);say({t:'yenilen',hedef:x.id,neden:'Gözcü: yanıt yok (zorla)',elle:1})}
+   else if(now-x.kayip>180e3){A.L.delete(x.id);ac(A,'3 dk yanıt vermedi',true)}
+   continue}
+  const sorun=d.takildi||(d.hata>=5?`son 5 dk'da ${d.hata} hata`:null)||(!d.hazir&&d.acik>150e3?'açılış tamamlanamadı':null);
+  if(sorun){if(!A.sorunT){A.sorunT=now;A.adim=1;olay('uyari',`${A.ad} sorunlu (${sorun}) — yenilenmesi istendi`);say({t:'yenilen',hedef:x.id,neden:sorun})}
+   else if(A.adim===1&&now-A.sorunT>180e3){A.adim=2;olay('uyari',`${A.ad} sorunu sürüyor (${sorun}) — ZORLA yenileniyor`);say({t:'yenilen',hedef:x.id,neden:sorun+' (zorla)',elle:1})}
+   else if(A.adim===2&&now-A.sorunT>360e3){A.adim=3;A.L.delete(x.id);ac(A,`sorunu 6 dk'dır çözülmedi (${sorun})`,true)}
+   continue}
+  A.sorunT=0;
+  if(t.ara){if(!A.araT)A.araT=now;if(now-A.araT>120e3){A.araT=0;olay('yenile',`${A.ad} ⏸ ara verilmiş — taramayı sürdürmesi için ZORLA çalıştırıldı`);say({t:'calistir',hedefKim:kim,neden:'gözcü: ara kaldırıldı',zorla:1})}continue}
+  A.araT=0;
+  if(t.izin===false&&!A.izinUyar){A.izinUyar=now;olay('uyari',`${A.ad} klasör izni bekliyor — tarayıcı güvenliği gereği o sekmeye bir kez tıklanması gerekiyor (gözcü bunu yapamaz)`)}
+  if(!d.mesgul){say({t:'calistir',hedefKim:kim,neden:'gözcü dakikalık denetim'});A.cal=now}}
+ ciz()}
+// ---- çizim ----
+function kart(k){const A=P[k],D=durum(A),x=D.x,d=(x&&x.d)||{},t=d.tarama||{};
+ const el=document.getElementById('k_'+k);
+ el.innerHTML=`<h2>${k==='ana'?'🏥':'⚙'} ${A.ad} <span class="dur ${D.s}">${h(D.t)}</span></h2>
+ <div class="sat"><span>Son nabız</span><b>${x?zm(x.son)+(d.gizli?' · arka planda':''):'—'}</b></div>
+ <div class="sat"><span>Hata (son 5 dk)</span><b>${x?d.hata||0:'—'}</b></div>
+ <div class="sat"><span>En uzun donma (5 sn içinde)</span><b>${x&&d.gecikme?sn(d.gecikme)+' sn':'—'}</b></div>
+ <div class="sat"><span>Tarama</span><b>${x?(d.mesgul?'sürüyor':'boşta')+(t.havuz?' · '+h(t.havuz):'')+(t.son?' · son: '+new Date(t.son).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''):'—'}</b></div>
+ ${t.izin===false?'<div class="sat"><span>Klasör izni</span><b style="color:#fde68a">onay bekliyor — programın sayfasına bir kez tıklayın</b></div>':''}
+ <div class="sat"><span>Açık sekme</span><b>${A.L.size}</b></div>
+ <div class="sat"><span>Son denetim</span><b>${zm(A.son)}</b></div>
+ <div><button data-k="${k}" data-e="cal">▶ Çalıştır</button><button class="g" data-k="${k}" data-e="yen">↻ Yenile</button><button class="g" data-k="${k}" data-e="ac">↗ Aç</button></div>`}
+function ciz(){kart('ana');kart('on');const o=document.getElementById('olay');
+ o.innerHTML=OL.length?OL.slice(0,80).map(x=>`<div><span class="m">${new Date(x.t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})}</span> ${x.tur==='uyari'?'⚠':x.tur==='yenile'?'↻':'•'} ${h(x.msg)}</div>`).join(''):'<span class="m">Henüz olay yok.</span>';
+ document.title=(Object.values(P).some(A=>durum(A).s==='kotu')?'⚠ ':'')+'🛰 Gözcü — HERKÜL ve Ön İşleyici denetimi'}
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(!b)return;const k=b.dataset.k,A=P[k],x=enIyi(A);
+ if(b.dataset.e==='ac')ac(A,'elle',true);
+ else if(b.dataset.e==='yen'){if(x){say({t:'yenilen',hedef:x.id,neden:'gözcüden elle',elle:1});olay('yenile',A.ad+' elle yenilendi')}else ac(A,'açık değildi',true)}
+ else if(b.dataset.e==='cal'){say({t:'calistir',hedefKim:k,neden:'gözcüden elle'});olay('bilgi',A.ad+' için tarama komutu gönderildi')}});
+// ---- kendi sağlığı ----
+const HT=[];const hataAl=()=>{const now=Date.now();HT.push(now);while(HT.length&&now-HT[0]>60e3)HT.shift();
+ if(HT.length>=8){let r=[];try{r=JSON.parse(localStorage.getItem('ybn_gozcu_rl')||'[]')}catch(e){}r=r.filter(t=>now-t<30*60e3);if(r.length<3){r.push(now);localStorage.setItem('ybn_gozcu_rl',JSON.stringify(r));location.reload()}}};
+addEventListener('error',e=>{if(e instanceof ErrorEvent)hataAl()},true);addEventListener('unhandledrejection',hataAl);
+// ---- döngüler ----
+setInterval(()=>{say({t:'nabiz',d:{gizli:document.hidden,hazir:true,acik:Date.now()-T0}});document.getElementById('saat').textContent=new Date().toLocaleString('tr-TR');ciz()},5e3);
+setInterval(denetim,60e3);setTimeout(denetim,12e3);
+addEventListener('pagehide',()=>say({t:'gitti'}));
+say({t:'yokla'});olay('bilgi','Gözcü başladı — dakikada bir denetim');ciz();
+window.GOZCU={P,denetim,durum};
+})();
+</script>
+</body></html>
