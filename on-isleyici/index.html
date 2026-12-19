@@ -39,7 +39,7 @@ select,input{font:inherit;padding:4px 6px;border:1px solid var(--bd);border-radi
  <div class="row" style="margin-top:10px"><button class="btn g" id="hzf">📄 Dosya seç</button><button class="btn g" id="hzd">📁 Klasör seç</button>
   <button class="btn r" id="hzstop" style="display:none">⏹ Durdur ve kaydet</button><label class="sm"><input type="checkbox" id="hzocr" checked> Taranmış sayfalarda OCR</label>
   <span class="sp" style="flex:1"></span><a id="hzdl" class="btn g" style="display:none;text-decoration:none">⬇ JSON'u yeniden indir</a></div>
- <input type="file" id="hzfi" multiple accept=".pdf,.txt,application/pdf,text/plain" hidden><input type="file" id="hzdi" webkitdirectory multiple hidden>
+ <input type="file" id="hzfi" multiple accept=".pdf,.txt,.json,.ybj,application/pdf,text/plain,application/json" hidden><input type="file" id="hzdi" webkitdirectory multiple hidden>
  <div class="bar"><i id="hzpb"></i></div><div id="hzst" class="sm">Hazır. HERKÜL'de <b>İçe Aktar</b>'a JSON'u sürükleyin (ya da sayfanın herhangi bir yerine bırakın) — PDF yeniden okunmaz.</div>
  <div id="hzsk" class="sm" style="margin-top:6px"></div>
 </div>
@@ -783,6 +783,91 @@ function miniDraw(){const w=MINI.w;if(!w||w.closed){clearInterval(MINI.t);MINI.w
 </script>
 <script>
 // =====================================================================
+// YB-JSON STANDARDI (sv 1) — Ön İşleyici ve HERKÜL'de BİREBİR AYNI kod (iki dosyada da aynen durur)
+//  Standart kayıt  : {"fmt":"ybj1","src":{rel,name,size,lm},"kind":"pdf"|"txt","jv":N,"pat"?:{id,ad},"np","ocr","at","ms","pages":[[[str,x,y,w,ocr?]...]]}
+//  Standart paket  : 1. satır başlık {"fmt":"herkul-paket1","std":"yb-json","sv":1,"grup":..,"n":..,"parca":..,"parcaSay":..,...,"files":[
+//                    sonra her kayıt ayrı satırda, en sonda ]}
+//  TANINAN ESKİ / STANDART OLMAYAN KUŞAKLAR (hepsi standart kayda çevrilir):
+//   • tek kayıt .ybj / .json (ybj1)           • herkul-paket1 (herkul_aktarim_*, herkul_veri_*, herkul_disa_aktarim_*, canlı)
+//   • başlıksız {"files":[...]} ya da çıplak [...] kayıt listeleri
+//   • yeniden kaydedilmiş / tek satıra sıkıştırılmış / girintili (pretty) JSON — satır düzenine bakılmaz, akışla ayrıştırılır
+//   • "fmt" alanı olmayan kayıtlar, src yerine rel/path/name, sayfa öğeleri {str,x,y,w} nesnesi ya da düz metin satırı
+//   • "(2)", "kopya" gibi adı değişmiş dosyalar, parçalı dışa aktarımlar (_7of14)
+//  Tanınıp atlananlar: _index.json (dizin, veri değil), HERKÜL yedekleri (app YBOTO/YBVB → HERKÜL'ün kendi yedek alıcısı)
+// Bellek güvenli: dosya hiçbir zaman tümüyle belleğe alınmaz; kayıtlar tek tek çıkarılır, işlenmeden sonraki okunmaz.
+// =====================================================================
+(()=>{if(window.YBJSON&&window.YBJSON.sv>=1)return;
+const PK='herkul-paket1',RF='ybj1',SV=1;
+const pause=()=>new Promise(r=>setTimeout(r,0));
+const num=v=>{const n=+v;return isFinite(n)?n:0};
+// --- sayfa öğesi → [metin, x, y, genişlik, ocr?] ---
+function nItem(i){if(Array.isArray(i)){if(!i.length)return null;const a=[String(i[0]??''),num(i[1]),num(i[2]),num(i[3])];if(i[4])a.push(1);return a}
+ if(i&&typeof i==='object'){const s=i.str??i.s??i.t??i.text??i.metin;if(s==null)return null;const tr=Array.isArray(i.transform)?i.transform:null;
+  const a=[String(s),Math.round(num(i.x??(tr&&tr[4]))*10)/10,Math.round(num(i.y??(tr&&tr[5]))*10)/10,Math.round(num(i.w??i.width)*10)/10];if(i.ocr)a.push(1);return a}
+ if(typeof i==='string'&&i.trim())return[i.trim(),30,0,i.trim().length*5];return null}
+function txtPage(t){return String(t).split('\n').map((l,k)=>{const s=l.replace(/\s+$/,'');if(!s.trim())return null;const ind=s.match(/^\s*/)[0].length;return[s.trim(),30+ind*4,800-k*12.5,s.trim().length*5]}).filter(Boolean)}
+function nPages(p){if(typeof p==='string')return p.split('\f').map(txtPage);if(!Array.isArray(p))return null;
+ return p.map(P=>{if(typeof P==='string')return txtPage(P);if(P&&!Array.isArray(P)&&Array.isArray(P.items))P=P.items;if(!Array.isArray(P))return[];return P.map(nItem).filter(Boolean)})}
+// --- herhangi bir kuşaktan kayıt → standart ybj1 kaydı (tanınmazsa null) ---
+function norm(o){if(!o||typeof o!=='object'||Array.isArray(o))return null;
+ if(o.fmt&&!/^ybj1?$/i.test(String(o.fmt)))return null;
+ const pages=nPages(o.pages??o.sayfalar??o.p??o.text??o.metin);if(!pages)return null;
+ let s=o.src??o.kaynak??{};if(typeof s==='string')s={rel:s};
+ const rel=String(s.rel??s.path??s.yol??o.rel??o.path??s.name??o.name??o.ad_dosya??'').replace(/\\/g,'/').replace(/^\.?\//,'');if(!rel)return null;
+ const name=String(s.name??o.name??rel.split('/').pop());
+ const src=Object.assign({},s,{rel,name,size:num(s.size??o.size),lm:num(s.lm??s.lastModified??o.lm)});
+ const kind=o.kind==='txt'||o.kind==='pdf'?o.kind:/\.txt$/i.test(name)?'txt':'pdf';
+ let pat=o.pat;if(!pat&&(o.prot||o.hastaNo||o.hasta_no))pat={id:String(o.prot||o.hastaNo||o.hasta_no),ad:String(o.ad||o.hastaAdi||'')};
+ const r={fmt:RF,src,kind,jv:num(o.jv)};if(pat&&pat.id)r.pat=Object.assign({},pat,{id:String(pat.id)});
+ r.np=num(o.np)||pages.length;r.ocr=o.ocr?1:0;r.at=num(o.at)||src.lm||0;if(o.ms!=null)r.ms=num(o.ms);
+ for(const k in o)if(!(k in r)&&!/^(pages|sayfalar|p|text|metin|src|kaynak|rel|path|name|size|lm|prot|hastaNo|hasta_no|ad|hastaAdi)$/.test(k))r[k]=o[k];
+ r.pages=pages;return r}
+// standart satırın yalnız başlığı (sayfaları açmadan); standart dışı satırda null
+function head(l){if(!l.startsWith('{"fmt":"ybj1"'))return null;const i=l.indexOf(',"pages":');if(i<0)return null;try{return JSON.parse(l.slice(0,i)+'}')}catch(e){return null}}
+// --- dosya türü (ilk 64 KB'a bakarak) ---
+async function kind(f){let h='';try{h=(await f.slice(0,65536).text()).replace(/^\uFEFF/,'')}catch(e){return''}const n=String(f.name||'');
+ if(/(^|\/)_index\.json$/i.test(f.webkitRelativePath||n)||/^\s*\{\s*"fmt"\s*:\s*"ybj1"\s*,\s*"at"\s*:[^,]*,\s*"pool"/.test(h))return'index';
+ if(/"app"\s*:\s*"YB(OTO|VB)"/.test(h.slice(0,4000)))return'yedek';
+ if(h.includes('"'+PK+'"'))return'paket';
+ if(/^\s*\{\s*"fmt"\s*:\s*"ybj1?"/.test(h)&&!/"files"\s*:\s*\[/.test(h.slice(0,2000)))return'ybj';
+ if(/"fmt"\s*:\s*"ybj1"/.test(h)||(/"pages"\s*:\s*\[/.test(h)&&/"(src|rel|path)"\s*:/.test(h)))return'liste';
+ return''}
+// --- akışla ayrıştır: dosyadaki her kayıt için onRec(kayıt, hamMetin) (await edilir) ---
+//  satır düzenine bağlı değildir: kayıtlar parantez derinliğinden bulunur (dize içindeki parantezler sayılmaz)
+async function scan(f,onRec,opt){opt=opt||{};const R={kind:await kind(f),hdr:null,n:0,bad:0,skip:0,satir:0};
+ if(!R.kind||R.kind==='index'||R.kind==='yedek')return R;
+ if(R.kind==='ybj'&&f.size<256*1048576){try{const o=norm(JSON.parse((await f.text()).replace(/^\uFEFF/,'')));if(o){R.satir=1;R.n=1;await onRec(o,null)}else R.bad++}catch(e){R.bad++}return R}
+ const rd=f.stream().pipeThrough(new TextDecoderStream()).getReader();
+ let st=[],inS=false,esc=false,cap=false,capD=0,parts=[],pre='',preOn=true,arrAt=-1,k=0,first=true;
+ const take=async raw=>{R.satir++;let o=null;const h=opt.headOnly?head(raw):null;
+  if(h&&opt.headOnly){const a=await opt.headOnly(h,raw);if(a===false){R.skip++;return}}
+  try{o=norm(JSON.parse(raw))}catch(e){o=null}if(!o){if(raw.includes('"pages"'))R.bad++;else R.satir--;return}R.n++;await onRec(o,raw)};
+ try{for(;;){const {value,done}=await rd.read();if(done)break;let s=value;if(first){s=s.replace(/^\uFEFF/,'');first=false}let from=cap?0:-1;
+  for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);
+   if(inS){if(esc)esc=false;else if(c===92)esc=true;else if(c===34)inS=false;continue}
+   if(c===34){inS=true;continue}
+   if(c===123||c===91){// { [
+    const d=st.length;
+    // kayıt düzeyi: üst nesnenin dizisindeki öğe ({..,"files":[ {kayıt} ]}) ya da çıplak dizinin öğesi ([ {kayıt} ])
+    if(c===123&&!cap&&((d===2&&st[0]===123&&st[1]===91)||(d===1&&st[0]===91))){cap=true;capD=d;from=i;parts=[];
+     if(preOn){preOn=false;pre+=s.slice(0,i);if(st[0]===123){const j=pre.lastIndexOf('[');try{R.hdr=JSON.parse(pre.slice(0,j+1)+']}')}catch(e){R.hdr=null}}pre=''}}
+    st.push(c);continue}
+   if(c===125||c===93){st.pop();if(cap&&c===125&&st.length===capD){const raw=parts.join('')+s.slice(from,i+1);parts=[];cap=false;from=-1;await take(raw);if(++k%40===0)await pause()}}}
+  if(cap){parts.push(s.slice(from));from=0}else if(preOn){pre+=s;if(pre.length>64*1048576)preOn=false}}}
+ finally{try{rd.releaseLock()}catch(e){}}
+ // kayıt düzeyinde hiçbir şey çıkmadıysa (ör. girintili tek kayıt, farklı iç içe yapı): küçük dosyada bütün olarak dene
+ if(!R.n&&f.size<256*1048576){try{const j=JSON.parse((await f.text()).replace(/^\uFEFF/,''));const L=Array.isArray(j)?j:j&&Array.isArray(j.files)?j.files:j&&Array.isArray(j.kayitlar)?j.kayitlar:[j];
+  if(j&&!Array.isArray(j)&&j.fmt===PK)R.hdr=Object.assign({},j,{files:undefined});for(const x of L){const o=norm(x);if(o){R.n++;R.satir++;await onRec(o,null)}}}catch(e){}}
+ return R}
+// --- standart paket yazımı (Blob parçaları) ---
+function paket(lines,meta,i,say){const h=JSON.stringify(Object.assign({fmt:PK,std:'yb-json',sv:SV},meta||{},{n:lines.length,parca:i||1,parcaSay:say||1}));
+ const B=[h.slice(0,-1)+',"files":[\n'];lines.forEach((s,j)=>B.push(s+(j<lines.length-1?',\n':'\n')));B.push(']}\n');return new Blob(B,{type:'application/json'})}
+// parçalı dışa aktarımın grubu: başlıktaki grup, yoksa addan (_7of14, " (2)", "kopya" atılarak)
+const grupAdi=(name,h)=>h&&h.grup?String(h.grup):String(name||'').replace(/\s*\((\d+|kopya|copy)\)/gi,'').replace(/[\s_-]*(kopya|copy)$/i,'').replace(/_\d+of\d+(?=\.json$)/i,'').replace(/\.json$/i,'');
+window.YBJSON={sv:SV,PK,RF,norm,head,kind,scan,paket,grupAdi,nPages}})();
+</script>
+<script>
+// =====================================================================
 // ⚡ HERKÜL JSON AKTARIMI
 //  📂 Klasör modu: PDF havuzu taranır, JSON klasöründeki eski JSON'larla akıllıca birleştirilir
 //     (aynı kaynak için en yeni kayıt kalır; değişmemiş PDF yeniden okunmaz), son hâli
@@ -804,7 +889,7 @@ function miniDraw(){const w=MINI.w;if(!w||w.closed){clearInterval(MINI.t);MINI.w
 const JV=1,JV_MIN=0;
 const RETRY_MAX=5,RETRY_WAIT=60*60e3;const PK='herkul-paket1',PART_MAX=120*1048576,OUTN='herkul_veri',ARS='_birlestirildi';
 const HZ={run:false,stop:false,sk:[],ekg:[],done:0,total:0,t0:0,url:null};
-const isSrc=f=>/\.(pdf|txt)$/i.test(f.name),isJs=f=>/\.json$/i.test(f.name);
+const isSrc=f=>/\.(pdf|txt)$/i.test(f.name),isJs=f=>/\.(json|ybj)$/i.test(f.name);
 const relOf=f=>f._rel||f.webkitRelativePath||f.name,sigOf=f=>f.size+'|'+f.lastModified;
 const st=h=>{$('#hzst').innerHTML=h};
 function bar(){const n=HZ.total||1;$('#hzpb').style.width=Math.round(100*HZ.done/n)+'%'}
@@ -831,13 +916,11 @@ async function dropList(e){const out=[];const it=[...(e.dataTransfer.items||[])]
  for(const en of it)await walk(en,'');return out}
 
 // --- JSON paketini satır satır oku (büyük dosyada da donmaz); paket değilse -1 ---
-async function readPack(f){const head=await f.slice(0,400).text();
- if(!head.includes(PK)){try{const j=JSON.parse(await f.text());if(j&&j.fmt==='ybj1'){dbAdd(j);return 1}if(j&&Array.isArray(j.files)&&j.files.some(o=>o&&o.fmt==='ybj1')){let n=0;for(const o of j.files)if(dbAdd(o))n++;dbHead(j);return n}}catch(e){}return -1}
- const rd=f.stream().pipeThrough(new TextDecoderStream()).getReader();let buf='',n=0,k=0,first=true;
- const line=l=>{l=l.trim();if(!l)return;if(first){first=false;if(l.startsWith('{"fmt":"'+PK)){try{dbHead(JSON.parse(l.replace(/,?\s*$/,'')+']}'))}catch(e){}return}}
-  if(!l.startsWith('{"fmt":"ybj1"'))return;if(l.endsWith(','))l=l.slice(0,-1);try{dbAdd(JSON.parse(l));n++}catch(e){}};
- for(;;){const {value,done}=await rd.read();if(done)break;buf+=value;let i;while((i=buf.indexOf('\n'))>=0){line(buf.slice(0,i));buf=buf.slice(i+1);if(++k%50===0)await sleep(0)}}
- line(buf);return n}
+// r94: ortak YB-JSON standardı — tüm kuşaklar (paket, tek kayıt, başlıksız liste, sıkıştırılmış / girintili, fmt'siz eski kayıt) tanınır
+// dönüş: kayıt sayısı; veri değilse -1 (readPack.why: neden)
+async function readPack(f){const R=await YBJSON.scan(f,async o=>{dbAdd(o)});if(R.hdr)dbHead(R.hdr);
+ readPack.why=R.kind==='index'?'dizin dosyası (_index.json) — veri içermez':R.kind==='yedek'?'HERKÜL yedeği — doğrudan HERKÜL\'e verin':R.kind?'':'HERKÜL / Ön İşleyici JSON verisi değil';
+ return R.kind&&R.kind!=='index'&&R.kind!=='yedek'?R.n:-1}
 
 // --- tek kaynak dosya → depoya ---
 async function one(f,pass,rel){const ctl={t0:Date.now(),tp:Date.now(),abort:false,msg:''};
@@ -855,11 +938,13 @@ async function one(f,pass,rel){const ctl={t0:Date.now(),tp:Date.now(),abort:fals
 function stamp(){const d=new Date(),z=n=>String(n).padStart(2,'0');return`${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`}
 function build(extra){const L=[...DB.M.values()].sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:0).map(x=>x.s);const parts=[];let cur=[],sz=0;
  for(const s of L){if(sz+s.length>PART_MAX&&cur.length){parts.push(cur);cur=[];sz=0}cur.push(s);sz+=s.length}parts.push(cur);
- return parts.map((P,i)=>{const h=JSON.stringify({fmt:PK,at:Date.now(),n:P.length,parca:i+1,parcaSay:parts.length,...(i===0?{atlanan:DB.atl,ekg:DB.ekg}:{}),...(extra||{})});
+ const at0=Date.now(),grup='yb'+at0.toString(36);return parts.map((P,i)=>{const h=JSON.stringify({fmt:PK,std:'yb-json',sv:YBJSON.sv,uretici:'on-isleyici',grup,at:at0,n:P.length,parca:i+1,parcaSay:parts.length,...(i===0?{atlanan:DB.atl,ekg:DB.ekg}:{}),...(extra||{})});
   const B=[h.slice(0,-1)+',"files":[\n'];P.forEach((s,j)=>B.push(s+(j<P.length-1?',\n':'\n')));B.push(']}\n');return new Blob(B,{type:'application/json'})})}
 function dl(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();return u}
 async function saveDl(){if(!DB.M.size){st('<span class="wa">Aktarılacak veri çıkmadı.</span>');return null}const B=build();const base='herkul_aktarim_'+stamp();if(HZ.url)try{URL.revokeObjectURL(HZ.url)}catch(e){}
  for(let i=0;i<B.length;i++){const name=base+(B.length>1?`_${i+1}of${B.length}`:'')+'.json';const u=dl(B[i],name);if(i===B.length-1){HZ.url=u;const a=$('#hzdl');a.href=u;a.download=name;a.style.display=B.length>1?'none':''}await sleep(400)}
+ // r91: paket aynı tarayıcıdaki HERKÜL'e de gider (🔗 canlı bağlantı)
+ try{window.HK_PAKET&&window.HK_PAKET({mod:'hizli',at:Date.now(),n:DB.M.size,files:B,names:B.map((_,i)=>base+(B.length>1?`_${i+1}of${B.length}`:'')+'.json')})}catch(e){console.warn('r91 paket',e)}
  return{n:DB.M.size,parts:B.length,name:base}}
 // klasöre yaz: önce .tmp, sonra asıl ad (yarım yazılmış dosya kalmaz)
 async function wFile(dir,name,blob){let ok=false;for(let t=0;t<4&&!ok;t++){try{const fh=await dir.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();ok=true}catch(e){if(t===3)throw e;await sleep(3000*(t+1))}}}
@@ -875,7 +960,7 @@ async function go(files){if(window.DEVR){st('<span class="wa">Bu pencere görevi
  if(!S.length&&!J.length){st('<span class="wa">PDF, TXT ya da JSON dosyası bulunamadı.</span>');return}
  begin(S.length+J.length);HZ.mode='hizli';dbReset();let tAtl=0;
  try{if(window.tekrarAcik&&tekrarAcik()&&S.length>1){const r=await tekrarSuz(S.map(f=>({f,rel:relOf(f),size:f.size})),{st:t=>st(esc(t))});S=r.keep.map(x=>x.f);tAtl=r.atl;HZ.total-=tAtl;bar()}
-  let nj=0;for(const f of J){if(HZ.stop)break;st(`🧩 JSON birleştiriliyor: <b>${esc(f.name)}</b>…`);const n=await readPack(f);if(n<0)HZ.sk.push({rel:f.name,why:'HERKÜL aktarım paketi değil'});else nj++;HZ.done++;bar();skUi()}
+  let nj=0;for(const f of J){if(HZ.stop)break;st(`🧩 JSON birleştiriliyor: <b>${esc(f.name)}</b>…`);const n=await readPack(f);if(n<0)HZ.sk.push({rel:f.name,why:readPack.why||'HERKÜL aktarım paketi değil'});else nj++;HZ.done++;bar();skUi()}
   await runSrc(S.map(f=>({f,rel:relOf(f)})),null);skUi();st('💾 JSON hazırlanıyor…');const r=await saveDl();
   if(r)st(`<span class="ok">✓ Bitti.</span> <b>${r.n}</b> kayıt → <b>${esc(r.name)}${r.parts>1?` (${r.parts} parça)`:''}.json</b> indirildi${J.length?` · ${nj} JSON birleştirildi`:''}${tAtl?` · ♊ ${tAtl} tekrarlı dosya atlandı`:''}${HZ.sk.length?` · <span class="wa">${HZ.sk.length} atlandı</span>`:''} · ${Math.round((Date.now()-HZ.t0)/1000)} sn. HERKÜL'de <b>İçe Aktar</b>'a sürükleyin.`)}
  catch(e){st('<span class="er">Hata: '+esc(e&&e.message||e)+'</span> — hazır olanlar kaydediliyor…');try{await saveDl()}catch(x){}}
@@ -930,6 +1015,8 @@ async function hfGo(auto,sifirla){if(window.DEVR)return;if(auto&&window.ON_ARA&&
   if(retry.length&&!HZ.stop){st(`🔁 Önceden atlanan ${retry.length} dosya yeniden deneniyor…`);await runSrc(retry,()=>saveDir(HF.out,extra),2,2*60e3)}
   // 3) son hâli yaz, eski JSON'ları arşive taşı
   st('💾 herkul_veri.json yazılıyor…');const np=await saveDir(HF.out,extra);const keep=new Set(Array.from({length:np},(_,i)=>outName(i)));
+  // r91: yeni okunan varsa son hâl aynı tarayıcıdaki HERKÜL'e gönderilir (🔗 canlı bağlantı)
+  if(window.HK_PAKET&&(todo.length||retry.length||ekR.n||!window.HK_SON_AT)){try{const names=[...keep];const files=[];for(const n of names)files.push(await (await HF.out.getFileHandle(n)).getFile());window.HK_PAKET({mod:'klasor',at:Date.now(),n:DB.M.size,files,names,dir:HF.out,havuz:HF.pool.name})}catch(e){console.warn('r91 paket',e)}}
   let moved=0;const mv=[...new Set([...merged])];for await(const [n,h] of HF.out.entries())if(h.kind==='file'&&isOut(n)&&!mv.includes(n))mv.push(n);for(let i=mv.length-1;i>=0;i--)if(keep.has(mv[i]))mv.splice(i,1);
   if(mv.length){const ad=await HF.out.getDirectoryHandle(ARS,{create:true});for(const n of mv){try{const f=await (await HF.out.getFileHandle(n)).getFile();let t=n;try{await ad.getFileHandle(t);t=n.replace(/\.json$/i,'')+'_'+stamp()+'.json'}catch(e){}await wFile(ad,t,f);await HF.out.removeEntry(n);moved++}catch(e){console.warn('taşıma',n,e)}await sleep(0)}}
   skUi();const sn=Math.round((Date.now()-t0)/1000);
@@ -1045,8 +1132,44 @@ $('#hfauto').checked=localStorage.getItem('hf_auto')==='1';$('#hfauto').onchange
 window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
 window.addEventListener('drop',async e=>{if(!e.dataTransfer||!e.dataTransfer.files.length||e.defaultPrevented)return;e.preventDefault();go(await dropList(e))});
 window.addEventListener('beforeunload',e=>{if(HZ.run){e.preventDefault();e.returnValue=''}});
+// 💾 JSON DIŞA AKTAR — Ön İşleyici'de o ana kadar oluşturulmuş tüm hazır veriyi tek tıkla HERKÜL paketi (.json) olarak indirir.
+//   Kaynaklar (aynı kaynak dosya + hasta için en yeni kayıt kalır, tekrar olmaz): bellekteki güncel veri (hızlı / klasör modu)
+//   + JSON klasöründeki herkul_veri_*.json'lar + arşiv › _hazir içindeki .ybj hazır verileri (▶ Çalıştır ile üretilenler).
+//   Bellekteki çalışma deposu bozulmaz: geçici depoda birleştirilir, iş bitince eski hâline döner. Kaynak dosyalara dokunulmaz.
+async function disaAktar(){const b=$('#hzexp');if(b.disabled)return;
+ const izin=async(d,m)=>{if(!d)return false;try{if(await d.queryPermission({mode:m})==='granted')return true;return await d.requestPermission({mode:m})==='granted'}catch(e){return false}};
+ // tarama sürerken depo değişmesin diye geçici depoya geçilmez: o ana kadarki bellek verisi indirilir
+ if(HZ.run){if(!DB.M.size){st('<span class="wa">Tarama sürüyor; henüz dışa aktarılacak kayıt oluşmadı.</span>');return}
+  const B=build({disaAktar:1});const base='herkul_disa_aktarim_'+stamp();for(let i=0;i<B.length;i++){dl(B[i],base+(B.length>1?`_${i+1}of${B.length}`:'')+'.json');await sleep(400)}
+  return}
+ // izinleri tıklamanın hemen ardından iste (tarayıcı yalnız kullanıcı tıklamasında sorar)
+ const okJ=await izin(HF.out,'read'),okH=(typeof OUT!=='undefined'&&OUT)?await izin(OUT,'read'):false;
+ b.disabled=true;HZ.run=true;HZ.mode='disa';const eski=b.textContent;b.textContent='⏳ Hazırlanıyor…';
+ const yedek={M:DB.M,FROM:DB.FROM,SS:DB.SS,atl:DB.atl,ekg:DB.ekg,dirty:DB.dirty};const t0=Date.now();let nJ=0,nH=0,hata=0;
+ try{dbReset();DB.atl={...yedek.atl};DB.ekg={...yedek.ekg};
+  for(const [k,v] of yedek.M){DB.M.set(k,v);if(!DB.FROM.has(v.from))DB.FROM.set(v.from,new Set());DB.FROM.get(v.from).add(k)}
+  const nB=DB.M.size;
+  if(okJ){for await(const [n,h] of HF.out.entries()){if(h.kind!=='file'||!isOut(n))continue;st(`💾 Dışa aktarım hazırlanıyor · JSON klasörü okunuyor: <b>${esc(n)}</b>…`);
+   try{if(await readPack(await h.getFile())>0)nJ++}catch(e){hata++}await sleep(0)}}
+  if(okH){let i=0;for await(const [n,h] of OUT.entries()){if(h.kind!=='file'||!/\.ybj$/i.test(n))continue;
+   try{const o=YBJSON.norm(JSON.parse(await (await h.getFile()).text()));if(o&&dbAdd(o))nH++}catch(e){hata++}
+   if(++i%50===0){st(`💾 Dışa aktarım hazırlanıyor · arşiv › _hazir: <b>${i}</b> dosya okundu…`);await sleep(0)}}}
+  if(!DB.M.size){st('<span class="wa">Dışa aktarılacak veri bulunamadı.</span> Önce PDF/TXT işleyin ya da 🗂 JSON klasörünü / 🗄 arşiv kayıt klasörünü seçin.');return}
+  const n=DB.M.size,B=build({disaAktar:1}),base='herkul_disa_aktarim_'+stamp();
+  for(let i=0;i<B.length;i++){dl(B[i],base+(B.length>1?`_${i+1}of${B.length}`:'')+'.json');await sleep(400)}
+  const kay=[nB?`bellekten ${nB}`:'',nJ?`${nJ} JSON dosyasından`:'',nH?`_hazir'dan ${nH} yeni kayıt`:''].filter(Boolean).join(' + ');
+  st(`<span class="ok">✓ JSON dışa aktarıldı:</span> <b>${n}</b> kayıt → <b>${base}${B.length>1?` (${B.length} parça)`:''}.json</b> (İndirilenler) · ${kay||'—'}${hata?` · <span class="wa">${hata} dosya okunamadı</span>`:''} · ${((Date.now()-t0)/1000).toFixed(1)} sn. HERKÜL'de <b>İçe Aktar</b>'a sürükleyin.`)}
+ catch(e){st(`<span class="er">Dışa aktarım yapılamadı: ${esc(String(e&&e.message||e))}</span>`)}
+ finally{Object.assign(DB,yedek);HZ.run=false;b.disabled=false;b.textContent=eski}}
+{const h=$('#hzc h3');h.style.display='flex';h.style.alignItems='center';h.style.gap='8px';
+ const b=document.createElement('button');b.className='btn';b.id='hzexp';b.type='button';b.textContent='💾 JSON dışa aktar';b.style.marginLeft='auto';
+ b.title='Şu ana kadar oluşturulmuş tüm hazır veriyi (bellek + JSON klasörü + arşiv › _hazir) tek HERKÜL JSON dosyası olarak indirir';
+ h.appendChild(b);b.onclick=disaAktar}
 window.HZ_TEST={DB,dbReset,readPack,saveDir,hfGo,HF,hfUi};
-window.HZ_API={isRun:()=>HZ.run,mode:()=>HZ.run?HZ.mode:null,stop:()=>{HZ.stop=true},out:()=>HF.out};
+window.HZ_API={isRun:()=>HZ.run,mode:()=>HZ.run?HZ.mode:null,stop:()=>{HZ.stop=true},out:()=>HF.out,prog:()=>({done:HZ.done,total:HZ.total,kayit:DB.M.size}),pool:()=>HF.pool&&HF.pool.name,
+ // r92: HERKÜL'ün “Ön İşleyici'den güncelle” düğmesi için — bellekteki güncel veri paketi ya da JSON klasöründeki son hâl
+ paketle:()=>DB.M.size?{B:build(),n:DB.M.size}:null,
+ outFiles:async()=>{if(!HF.out)return null;try{if(await HF.out.queryPermission({mode:'read'})!=='granted')return null;const F=[];for await(const [n,h] of HF.out.entries())if(h.kind==='file'&&isOut(n))F.push(await h.getFile());return F}catch(e){return null}}};
 })();
 </script>
 <script>
@@ -1386,6 +1509,77 @@ main.sekmeli .scr{max-height:calc(100vh - 260px)}
  document.addEventListener('click',e=>{if(e.target===b||kaydediliyor)return;const t=e.target.closest&&e.target.closest('#stop,#hzstop');if(!t)return;const c=calisan();if(c==='ana'||c==='klasor'){yaz({at:Date.now(),mode:c,n:c==='ana'&&typeof STATS!=='undefined'?STATS.ok:null});setTimeout(ui,50)}},true);
  setInterval(ui,1000);ui();
 }catch(e){console.error('ara ver',e)}})();
+</script>
+
+<style>
+#hkbag{border:0;border-radius:999px;padding:6px 12px;font:700 12.5px system-ui,Segoe UI,Arial;cursor:pointer;white-space:nowrap;background:rgba(255,255,255,.18);color:#fff}
+#hkbag.on{background:#22c55e;color:#052e16}
+#hkpan{display:none;position:fixed;top:58px;right:18px;z-index:9000;width:380px;max-width:calc(100vw - 28px);background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:12px 14px;font-size:13px}
+#hkpan h4{margin:0 0 6px;font-size:14px}#hkpan .r{margin:6px 0}#hkpan button{margin:4px 6px 0 0}#hkpan .m{color:#64748b;font-size:12px}
+</style>
+<script>
+// =====================================================================
+// r91 — 🔗 HERKÜL ↔ ÖN İŞLEYİCİ CANLI BAĞLANTI (aynı tarayıcıda)
+//  İki kod aynı tarayıcıda (aynı site) açıkken ortak 'yb-ortak' kanalından birbirini görür:
+//  • başlıktaki 🔗 rozeti HERKÜL'ün açık olup olmadığını gösterir
+//  • hazırlanan JSON paketi (⚡ hızlı mod indirmesi ya da 📂 klasör modu herkul_veri_*.json) HERKÜL'e doğrudan gönderilir;
+//    HERKÜL kapalıysa ortak hafızada (yb_ortak › son_paket) bekler, HERKÜL açılınca alınır
+//  • HERKÜL'den “taramayı başlat” komutu gelirse 📂 klasör taraması başlar; HERKÜL paketi aldığında burada ✓ görünür
+// =====================================================================
+(()=>{try{
+ if(typeof ORT==='undefined'||!ORT.bc)return;
+ const ID='on-'+Math.random().toString(36).slice(2,8);
+ const H={on:null,son:0,alindi:null,paket:null};
+ const say=m=>ortSay(Object.assign({from:'on',id:ID},m));
+ const api=()=>window.HZ_API||{isRun:()=>false,mode:()=>null,prog:()=>({}),pool:()=>null};
+ const zm=t=>new Date(t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+ const durum=()=>{const a=api();const mod=(typeof RUN!=='undefined'&&RUN)?'ana':a.isRun()?a.mode():null;return Object.assign({mod,ara:!!(window.ON_ARA&&ON_ARA()),havuz:a.pool&&a.pool()},mod&&a.prog?a.prog():{})};
+ // r93: taşınabilir pakette (127.0.0.1, uygulama/yb_on_isleyici.html) HERKÜL aynı klasörde herkul.html olarak durur → aynı adres, canlı bağlantı çalışır
+ const herkulUrl=()=>/github\.io$/.test(location.hostname)?location.origin+'/1071.makale.veri.madenciligi/':/yb_on_isleyici\.html$/i.test(location.pathname)?'herkul.html':'../';
+ const canli=()=>H.on&&Date.now()-H.son<30e3;
+ const b=document.createElement('button');b.id='hkbag';b.type='button';
+ const pan=document.createElement('div');pan.id='hkpan';
+ function yer(){if(b.isConnected)return;const hdr=document.querySelector('header');if(!hdr)return;(document.getElementById('arabtn')||document.getElementById('hw')||hdr.lastChild).before(b);document.body.appendChild(pan)}
+ function ui(){yer();const c=canli();b.className=c?'on':'';b.textContent=c?'🔗 HERKÜL açık':'⛓ HERKÜL kapalı';
+  b.title=c?'HERKÜL bu tarayıcıda açık — hazırlanan JSON oraya doğrudan gider':'HERKÜL bu tarayıcıda açık değil — hazırlanan JSON, HERKÜL açılınca alınır';if(pan.style.display==='block')panUi()}
+ function panUi(){const c=canli(),p=H.paket,a=H.alindi;
+  pan.innerHTML=`<h4>🔗 HERKÜL bağlantısı</h4>
+  <div class="r">${c?`<b style="color:#15803d">● Açık</b>${H.on.n!=null?` — ${H.on.n} hasta`:''}${H.on.busy||H.on.alis?' · içe aktarıyor…':''}`:'<b style="color:#64748b">○ Bu tarayıcıda açık değil</b>'}</div>
+  <div class="r">${p?`Son paket: <b>${p.n||'?'}</b> kayıt · ${zm(p.at)} — ${a&&a.at>=p.at?`<span style="color:#15803d">✓ HERKÜL aldı (${zm(a.t)})</span>`:c?'HERKÜL\'e gönderildi':'<b style="color:#b45309">HERKÜL açılınca alınacak</b>'}`:'<span class="m">Bu oturumda henüz paket hazırlanmadı.</span>'}</div>
+  <div>${c?(p?'<button class="btn" id="hkgon">⇪ Son paketi yeniden gönder</button>':''):'<button class="btn" id="hkac">↗ HERKÜL\'ü aç</button>'}</div>
+  <div class="m" style="margin-top:8px">İki sayfa aynı tarayıcıda açıkken hazırlanan JSON HERKÜL'e kendiliğinden gider; indirip sürüklemek gerekmez.</div>`;
+  const q=s=>pan.querySelector(s);if(q('#hkac'))q('#hkac').onclick=()=>window.open(herkulUrl(),'yb_herkul');if(q('#hkgon'))q('#hkgon').onclick=()=>gonder(H.paket)}
+ b.onclick=e=>{e.stopPropagation();const a=pan.style.display==='block';pan.style.display=a?'none':'block';if(!a){panUi();say({t:'kim',d:durum()})}};
+ document.addEventListener('click',e=>{if(pan.style.display==='block'&&!pan.contains(e.target)&&e.target!==b)pan.style.display='none'});
+ function gonder(p){if(!p)return;say({t:'paket',p});}
+ // r92: HERKÜL'deki “🔄 Ön İşleyici'den güncelle” düğmesi → elimizdeki en güncel veri gönderilir:
+ //  1) bellekteki kayıtlar (sürmekte olan tarama dahil, o ana kadar okunanlar)  2) JSON klasöründeki herkul_veri_*.json  3) son paket
+ async function veriVer(istek){let p=null;const a=api();
+  try{if(a.paketle){const r=a.paketle();if(r)p={mod:'canli',at:Date.now(),n:r.n,files:r.B,names:r.B.map((_,i)=>`herkul_onisleyici_canli_${i+1}.json`)}}}catch(e){console.warn('r92 paketle',e)}
+  if(!p&&a.outFiles){const F=await a.outFiles();if(F&&F.length)p={mod:'klasor',at:Math.max(...F.map(f=>f.lastModified||0)),n:null,files:F,names:F.map(f=>f.name)}}
+  if(!p&&H.paket)p=H.paket;
+  say({t:'veri',istek,p,d:durum()});
+  try{dg('işlem',p?`🔄 HERKÜL güncel veriyi istedi → ${p.n!=null?p.n+' kayıt':p.names.join(', ')} gönderildi`:'🔄 HERKÜL veri istedi — gönderilecek veri yok (önce tarama yapın)')}catch(e){}}
+ // paket hazır → HERKÜL'e gönder + ortak hafızaya yaz (klasör modunda dosya kopyası değil klasör tutamacı saklanır)
+ window.HK_PAKET=async p=>{H.paket=p;window.HK_SON_AT=p.at;gonder(p);
+  try{await ortPut('son_paket',p.mod==='klasor'?{mod:p.mod,at:p.at,n:p.n,names:p.names,dir:p.dir,havuz:p.havuz}:p)}catch(e){console.warn('r91 son_paket',e)}
+  try{dg('işlem',`🔗 JSON paketi (${p.n} kayıt) ${canli()?'HERKÜL\'e gönderildi':'saklandı — HERKÜL açılınca alınacak'}`)}catch(e){}ui()};
+ ortGet('son_paket').then(p=>{if(p){window.HK_SON_AT=p.at;if(!H.paket)H.paket=p}}).catch(()=>{});
+ ORT.ls.add(m=>{if(!m||m.from!=='ana')return;
+  if(m.t==='var'||m.t==='kim'){const ilk=!canli();H.on=m.d||{};H.son=Date.now();if(m.t==='kim')say({t:'var',d:durum()});if(ilk)try{dg('işlem','🔗 HERKÜL bu tarayıcıda açık — bağlantı kuruldu')}catch(e){}ui()}
+  else if(m.t==='gitti'){H.on=null;ui()}
+  else if(m.t==='alindi'){H.alindi={at:m.at,t:Date.now()};try{dg('işlem',`✓ HERKÜL paketi içe aldı (${m.n||'?'} kayıt)`)}catch(e){}ui()}
+  else if(m.t==='paket-iste'){if(H.paket)gonder(H.paket)}
+  else if(m.t==='veri-iste')veriVer(m.istek);
+  else if(m.t==='tara'){const g=document.getElementById('hfgo');const d=durum();
+   if(d.mod){try{dg('işlem','HERKÜL tarama istedi — zaten bir iş sürüyor')}catch(e){}}
+   else if(g&&!g.disabled){try{dg('işlem','▶ HERKÜL\'den gelen komutla klasör taraması başlatılıyor')}catch(e){}g.click()}
+   setTimeout(()=>say({t:'var',d:durum()}),1500)}});
+ say({t:'kim',d:durum()});
+ setInterval(()=>{say({t:'var',d:durum()});ui()},5e3);
+ addEventListener('pagehide',()=>say({t:'gitti'}));
+ if(document.readyState==='loading')addEventListener('DOMContentLoaded',ui);else ui();
+}catch(e){console.error('r91 bağlantı',e)}})();
 </script>
 
 </body></html>
