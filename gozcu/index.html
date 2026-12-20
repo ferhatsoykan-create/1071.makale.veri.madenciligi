@@ -1,10 +1,24 @@
 <!DOCTYPE html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- =====================================================================
+  🔗 BAĞLANTILAR (r102) — Gözcü'nün denetlediği iki programın canlı adresleri.
+  Adres değişirse yalnız aşağıdaki yb-baglanti betiğini güncelleyin;
+  sayfanın üstündeki bağlantılar ve Gözcü'nün açma/yeniden açma işlemleri buradan okur.
+    HERKÜL       : https://ferhatsoykan-create.github.io/YbuHastaOtomasyon1031/
+    Ön İşleyici  : https://ferhatsoykan-create.github.io/1071.makale.veri.madenciligi/on-isleyici/
+===================================================================== -->
+<script id="yb-baglanti">
+window.YB_BAGLANTI={
+ herkul:'https://ferhatsoykan-create.github.io/YbuHastaOtomasyon1031/',
+ onIsleyici:'https://ferhatsoykan-create.github.io/1071.makale.veri.madenciligi/on-isleyici/'
+};
+</script>
 <title>🛰 Gözcü — HERKÜL ve Ön İşleyici denetimi</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font:14px system-ui,Segoe UI,Arial;background:#0b1220;color:#e2e8f0}
 header{display:flex;align-items:center;gap:12px;padding:14px 20px;background:linear-gradient(90deg,#0e7490,#0b4f63);color:#fff}
 header h1{margin:0;font-size:20px}header .s{opacity:.85;font-size:13px}header .sp{flex:1}
+#bag{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:9px 20px;background:#0f172a;border-bottom:1px solid #1e293b;font-size:13px}#bag a{color:#67e8f9;font-weight:700;text-decoration:none}#bag a:hover{text-decoration:underline}#bag code{color:#94a3b8;font:12px ui-monospace,Consolas,monospace}
 #saat{font:700 13px ui-monospace,Consolas,monospace}
 main{padding:18px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px}
 .kart{background:#111a2e;border:1px solid #1e293b;border-radius:14px;padding:16px}
@@ -22,6 +36,7 @@ button.g{background:transparent;color:#67e8f9}
 #engel{display:none;margin:0 20px;margin-top:14px;padding:10px 14px;border-radius:10px;background:#78350f;color:#fde68a;font-weight:600}
 </style></head><body>
 <header><h1>🛰 Gözcü</h1><span class="s">HERKÜL ve Ön İşleyici'yi dakikada bir denetler · hata vereni yeniler · durmuş olanı çalıştırır · kapananı açar</span><span class="sp"></span><span id="uyku"></span><span id="saat"></span></header>
+<nav id="bag">🔗 <span><a id="bag_ana" target="yb_herkul" href="https://ferhatsoykan-create.github.io/YbuHastaOtomasyon1031/">HERKÜL</a> <code>https://ferhatsoykan-create.github.io/YbuHastaOtomasyon1031/</code></span><span><a id="bag_on" target="yb_on_isleyici" href="https://ferhatsoykan-create.github.io/1071.makale.veri.madenciligi/on-isleyici/">Ön İşleyici</a> <code>https://ferhatsoykan-create.github.io/1071.makale.veri.madenciligi/on-isleyici/</code></span></nav>
 <div id="tek"></div>
 <div id="engel"></div>
 <main>
@@ -60,9 +75,10 @@ button.g{background:transparent;color:#67e8f9}
 (()=>{
 const ID='gz-'+Math.random().toString(36).slice(2,8),T0=Date.now();
 const github=/github\.io$/.test(location.hostname);
+const BAG=window.YB_BAGLANTI||{herkul:'https://ferhatsoykan-create.github.io/YbuHastaOtomasyon1031/',onIsleyici:'https://ferhatsoykan-create.github.io/1071.makale.veri.madenciligi/on-isleyici/'}; // en üstteki 🔗 BAĞLANTILAR bloğu
 const P={
- ana:{kim:'ana',ad:'HERKÜL',pen:'yb_herkul',url:()=>github?location.origin+'/1071.makale.veri.madenciligi/':'../',L:new Map(),gitti:0,acT:0,son:null,kilit:0},
- on:{kim:'on',ad:'Ön İşleyici',pen:'yb_on_isleyici',url:()=>github?location.origin+'/1071.makale.veri.madenciligi/on-isleyici/':'../on-isleyici/',L:new Map(),gitti:0,acT:0,son:null,kilit:0}};
+ ana:{kim:'ana',ad:'HERKÜL',pen:'yb_herkul',url:()=>github?BAG.herkul:'../',L:new Map(),gitti:0,acT:0,son:null,kilit:0},
+ on:{kim:'on',ad:'Ön İşleyici',pen:'yb_on_isleyici',url:()=>github?BAG.onIsleyici:'../on-isleyici/',L:new Map(),gitti:0,acT:0,son:null,kilit:0}};
 let AKTIF=false,UYANDI=T0,KS=null; // KS: son kilit sorgusu zamanı (null = tarayıcı kilit listesini desteklemiyor)
 let OL=[];try{OL=JSON.parse(localStorage.getItem('ybn_gozcu_olay')||'[]')}catch(e){}
 const zm=t=>t?new Date(t).toLocaleTimeString('tr-TR'):'—',sn=ms=>Math.round(ms/1000),dk=ms=>ms>=120e3?Math.round(ms/60e3)+' dk':sn(ms)+' sn';
