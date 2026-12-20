@@ -1894,4 +1894,97 @@ main.sekmeli .scr{max-height:calc(100vh - 260px)}
  window.SUREKLI_API={tur,imza};
 }catch(e){console.error('r98 sürekli tarama',e)}})();
 </script>
+<script>
+// =====================================================================
+// Ön İşleyici r100 — PDF HAVUZU KENDİLİĞİNDEN (kişinin 20.12 isteği)
+//  1) Açılışta önce varsayılan havuz aranır: G:\tüm salonlar\tüm salonlar
+//     · taşınabilir sürümde klasorler.txt'teki havuz (başlatıcı yolu doğrudan denetler)
+//     · tarayıcıda hatırlanan her klasörün içinde/kendisinde "tüm salonlar\tüm salonlar" aranır
+//       (tarayıcı bir yolu adıyla açamaz; G:\, G:\tüm salonlar ya da iç klasör bir kez tanıtılınca yeter)
+//  2) Varsayılan yoksa daha önce tanıtılan havuzlar (ortak hafıza 'hv_liste', en çok 12) sırayla denenir;
+//     erişimi açık olan ilk havuz hem ana moda hem klasör moduna kendiliğinden bağlanır.
+//  3) Tarayıcı onay isterse klasör seçme penceresi AÇILMAZ: sayfaya ilk tıklamada yalnız "izin ver" sorulur
+//     (Chrome'da "Her ziyarette izin ver" seçilirse bir daha hiç sorulmaz).
+//  Elle başka havuz seçilirse o korunur (varsayılan, kişi isterse ↺ ile yeniden öne alınır).
+// =====================================================================
+(()=>{try{
+ const HEDEF='tüm salonlar',VYOL='G:\\tüm salonlar\\tüm salonlar',MAX=12;
+ const nrm=s=>String(s||'').normalize('NFC').toLocaleLowerCase('tr-TR').replace(/\s+/g,' ').trim();
+ const yerli=h=>!!(h&&h.kind==='directory'&&typeof h.queryPermission==='function');
+ const ayni=async(a,b)=>{if(!a||!b)return false;try{return await a.isSameEntry(b)}catch(e){return false}};
+ const izinVar=async h=>{try{return (await h.queryPermission({mode:'read'}))==='granted'}catch(e){return false}};
+ const log=(t,m)=>{try{dg(t,m)}catch(e){}};
+ const HV={durum:'',bekleyen:[],mesgul:false,ilk:true};window.HV_API=HV;
+ const vOnce=()=>localStorage.getItem('hv_vars')!=='0';
+ // ---- hafıza ----
+ async function liste(){const L=(await ortGet('hv_liste'))||[];return L.filter(x=>x&&yerli(x.h))}
+ async function hatirla(h,kaynak){if(!yerli(h)||h.__hfs)return;const L=await liste();const o=[{h,ad:h.name,at:Date.now(),kaynak:kaynak||''}];
+  for(const x of L){if(o.length>=MAX)break;if(!(await ayni(x.h,h)))o.push(x)}try{await ortPut('hv_liste',o)}catch(e){}}
+ // h'nin kendisi ya da içi "tüm salonlar\tüm salonlar" mı?
+ async function alt(d,ad){for(const v of [ad,ad.toLocaleUpperCase('tr-TR'),'Tüm Salonlar','Tüm salonlar']){try{return await d.getDirectoryHandle(v)}catch(e){}}
+  try{let i=0;for await(const [n,c] of d.entries()){if(++i>3000)break;if(c.kind==='directory'&&nrm(n)===ad)return c}}catch(e){}return null}
+ async function icBul(h){if(nrm(h.name)===HEDEF){const c=await alt(h,HEDEF);return c||h}const a=await alt(h,HEDEF);if(a){const b=await alt(a,HEDEF);if(b)return b}return null}
+ async function adaylar(){const A=[];const ek=(h,k)=>{if(yerli(h)&&!h.__hfs)A.push({h,k})};
+  for(const x of await liste())ek(x.h,'hafıza');
+  try{ek(window.HF_API&&HF_API.pool,'klasör modu')}catch(e){}try{ek(ROOT,'ana mod')}catch(e){}
+  for(const k of ['hf_pool','root'])try{ek(await kvGet(k),'kayıt')}catch(e){}
+  try{ek(await ortGet('pool'),'ortak')}catch(e){}try{for(const h of (await ortGet('recent_pool'))||[])ek(h,'son kullanılan')}catch(e){}
+  try{for(const h of (await kvGet('hf_ek'))||[])ek(h&&h.h||h,'ek')}catch(e){}
+  const U=[];for(const a of A){let d=false;for(const u of U)if(await ayni(u.h,a.h)){d=true;break}if(!d)U.push(a)}return U}
+ // ---- uygula: ana mod + klasör modu ----
+ async function uygula(h,neden){let ch=false;
+  try{if(window.HF_API&&!HF_API.run()&&!(await ayni(HF_API.pool,h))){HF_API.pool=h;await kvPut('hf_pool',h);const e=$('#hfpn');if(e)e.innerHTML=`<b>${esc(h.name)}</b> <span class="muted sm">— yalnız okunur</span>`;ch=true}}catch(e){}
+  try{if(!RUN&&!window.DEVR&&!(await ayni(ROOT,h))&&!(h.__hfs&&ROOT&&ROOT.__hfs)){await openRoot(h,false);try{await kvPut('root',h)}catch(e){}try{await ortPut('pool',h)}catch(e){}ortSay({t:'handles',from:'on'});ch=true}}catch(e){}
+  try{await ortPut('hv_son',h)}catch(e){}if(!h.__hfs)await hatirla(h,neden);
+  if(ch)log('işlem',`📁 PDF havuzu kendiliğinden bağlandı: “${h.name}” (${neden}) — klasör seçmeye gerek kalmadı`);return ch}
+ // elle seçim (📁 PDF havuzu / klasör seç / listeden seç): o havuz korunur, varsayılan onu ezmez
+ async function elleH(){if(localStorage.getItem('hv_elle')!=='1')return null;const son=await ortGet('hv_son');return yerli(son)?son:null}
+ document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('#hfp,#pick');if(!t)return;const al=()=>t.id==='hfp'?(window.HF_API&&HF_API.pool):ROOT;const once=al();let n=0;
+  const iv=setInterval(async()=>{n++;const h=al();if(h&&h!==once){clearInterval(iv);localStorage.setItem('hv_elle','1');try{await ortPut('hv_son',h)}catch(x){}await hatirla(h,'elle seçildi');kontrol(false)}if(n>240)clearInterval(iv)},500)},true);
+ // ---- ana denetim ----
+ async function kontrol(baslangic){if(HV.mesgul)return;HV.mesgul=true;try{
+  let hedef=null,neden='';HV.bekleyen=[];
+  const el=await elleH();if(el){if(await izinVar(el)){await uygula(el,'elle seçilen');HV.durum=`✋ Elle seçtiğiniz havuz kullanılıyor: <b>${esc(el.name)}</b> (varsayılanı yeniden öne almak için aşağıdaki kutuyu kapatıp açın)`;return}HV.bekleyen.push({h:el,k:'elle seçilen'})}
+  if(vOnce()&&HFS_ON&&YB_FS.roots.havuz&&YB_FS.roots.havuz.ok){const p=hfsPoolRoot();if(p){hedef=p;neden='varsayılan · '+YB_FS.roots.havuz.path}}
+  const A=await adaylar();
+  if(!hedef&&vOnce())for(const a of A){if(!(await izinVar(a.h))){HV.bekleyen.push(a);continue}try{const v=await icBul(a.h);if(v){hedef=v;neden='varsayılan · '+VYOL}}catch(e){}if(hedef)break}
+  if(hedef){await uygula(hedef,neden);HV.durum=`✓ Varsayılan havuz bulundu: <b>${esc(VYOL)}</b> → taranıyor`;return}
+  // varsayılan yok: hatırlanan havuzlar (önce şu anki, sonra en son kullanılan)
+  let cur=null;try{cur=(window.HF_API&&HF_API.pool)||ROOT}catch(e){}
+  if(yerli(cur)&&await izinVar(cur)){hedef=cur;neden='hatırlanan'}
+  if(!hedef)for(const a of A){if(await izinVar(a.h)){hedef=a.h;neden='hatırlanan ('+a.k+')';break}else if(!HV.bekleyen.includes(a))HV.bekleyen.push(a)}
+  const vYok=vOnce()?`Varsayılan <b>${esc(VYOL)}</b> bulunamadı${HV.bekleyen.length?' (bazı klasörler onay bekliyor)':''} → `:'';
+  if(hedef){await uygula(hedef,neden);HV.durum=`${vYok}hatırlanan havuz kullanılıyor: <b>${esc(hedef.name)}</b>`;return}
+  HV.bekleyen.sort((a,b)=>(nrm(b.h.name)===HEDEF)-(nrm(a.h.name)===HEDEF));
+  if(HV.bekleyen.length){HV.durum=`🔓 Hatırlanan havuz <b>${esc(HV.bekleyen[0].h.name)}</b> tarayıcı onayı bekliyor — sayfada herhangi bir yere bir kez tıklayın (klasör seçmeniz gerekmez). Chrome “Her ziyarette izin ver” derseniz bir daha sorulmaz.`;onayBekle()}
+  else HV.durum=`${vOnce()?`Varsayılan <b>${esc(VYOL)}</b> bulunamadı ve hatırlanan havuz yok`:'Hatırlanan havuz yok'} — <b>📁 Bir kez tanıt</b> ile <b>G:\\</b>, <b>G:\\tüm salonlar</b> ya da havuz klasörünü bir kez seçin; sonra hep hatırlanır.`}
+ catch(e){console.warn('r100 havuz',e)}finally{HV.mesgul=false;HV.ilk=false;ciz()}}
+ let onayKur=false;
+ function onayBekle(){if(onayKur)return;onayKur=true;const bir=async e=>{document.removeEventListener('pointerdown',bir,true);document.removeEventListener('keydown',bir,true);onayKur=false;
+   for(const a of HV.bekleyen.slice(0,2)){try{const p=await a.h.requestPermission({mode:'read'});log('işlem',`🔓 Havuz “${a.h.name}” erişimi: ${p}`);if(p==='granted')break}catch(x){}}setTimeout(()=>kontrol(false),300)};
+  document.addEventListener('pointerdown',bir,true);document.addEventListener('keydown',bir,true)}
+ async function tanit(){if(!window.showDirectoryPicker)return alert('Bu tarayıcı klasör seçmeyi desteklemiyor — Chrome veya Edge kullanın.');let h;
+  try{h=await showDirectoryPicker({id:'hz-havuz',mode:'read'})}catch(e){return}
+  let v=null;try{v=await icBul(h)}catch(e){}const t=v||h;await hatirla(h,'tanıtıldı');if(v&&!(await ayni(v,h)))await hatirla(v,'varsayılan');
+  localStorage.setItem('hv_elle',v?'0':'1');try{await ortPut('hv_son',t)}catch(e){}await uygula(t,v?'varsayılan · '+VYOL:'tanıtıldı');await kontrol(false)}
+ async function sec(i){const L=await liste();const x=L[i];if(!x)return;try{if((await x.h.requestPermission({mode:'read'}))!=='granted')return}catch(e){return}
+  if(RUN||(window.HF_API&&HF_API.run()))return alert('Çalışırken havuz değiştirilemez — önce Durdur.');localStorage.setItem('hv_elle','1');try{await ortPut('hv_son',x.h)}catch(e){}await uygula(x.h,'elle seçildi');await kontrol(false)}
+ async function unut(i){const L=await liste();L.splice(i,1);try{await ortPut('hv_liste',L)}catch(e){}ciz()}
+ // ---- arayüz ----
+ async function ciz(){let b=document.getElementById('hvbar');if(!b){const g=$('#hfp')&&$('#hfp').parentNode;if(!g)return;b=document.createElement('div');b.id='hvbar';b.className='sm';b.style.cssText='margin-top:8px;padding:7px 9px;border:1px solid #c7d2fe;border-radius:8px;background:#eef2ff';g.after(b);
+   b.addEventListener('click',e=>{const t=e.target.closest('[data-hv]');if(!t)return;e.preventDefault();const a=t.dataset.hv,i=+t.dataset.i;if(a==='tanit')tanit();else if(a==='sec')sec(i);else if(a==='unut')unut(i);else if(a==='yen')kontrol(false)});
+   b.addEventListener('change',e=>{if(e.target.id==='hvvars'){localStorage.setItem('hv_vars',e.target.checked?'1':'0');localStorage.setItem('hv_elle','0');kontrol(false)}})}
+  const L=await liste();const chip=(x,i)=>`<span style="display:inline-flex;gap:2px;align-items:center;background:#fff;border:1px solid #c7d2fe;border-radius:12px;padding:1px 4px 1px 8px;margin:2px 3px 0 0"><a href="#" data-hv="sec" data-i="${i}" title="Bu havuzu kullan (${esc(x.kaynak||'')} · ${new Date(x.at).toLocaleString('tr-TR')})">${esc(x.ad||x.h.name)}</a><a href="#" data-hv="unut" data-i="${i}" title="Listeden çıkar (klasöre dokunulmaz)" style="color:#94a3b8;text-decoration:none;padding:0 3px">×</a></span>`;
+  b.innerHTML=`<div>🏠 <b>Havuz kendiliğinden:</b> ${HV.durum||'denetleniyor…'}</div>
+  <div style="margin-top:4px">Hatırlanan havuzlar: ${L.length?L.map(chip).join(''):'<span class="muted">henüz yok</span>'}</div>
+  <div class="row" style="margin-top:5px;gap:8px;align-items:center"><button class="btn g" type="button" data-hv="tanit" title="G:\\, G:\\tüm salonlar ya da havuz klasörünü bir kez seçin — sonra hep hatırlanır">📁 Bir kez tanıt</button><button class="btn g" type="button" data-hv="yen" title="Varsayılanı ve hatırlanan havuzları şimdi yeniden denetle">↺ Yeniden denetle</button>
+  <label class="sm"><input type="checkbox" id="hvvars" ${vOnce()?'checked':''}> Önce <b>${esc(VYOL)}</b> varsa onu tara</label></div>`}
+ // açılış + düzenli denetim (yalnız havuz yoksa / erişilemiyorsa ya da yeni sürücü takılınca değiştirir)
+ setTimeout(()=>kontrol(true),900);setTimeout(()=>{if(!HV.mesgul)kontrol(false)},4000);
+ setInterval(()=>{if(!HV.mesgul&&!RUN&&!(window.HF_API&&HF_API.run()))kontrol(false)},5*60e3);
+ // elle seçilen havuzlar da hafızaya girsin
+ setInterval(async()=>{try{for(const h of [window.HF_API&&HF_API.pool,ROOT])if(yerli(h)&&!h.__hfs&&await izinVar(h))await hatirla(h,'kullanıldı')}catch(e){}},30e3);
+ HV.kontrol=kontrol;HV.icBul=icBul;HV.liste=liste;HV.hatirla=hatirla;
+}catch(e){console.error('r100 havuz',e)}})();
+</script>
 </body></html>
