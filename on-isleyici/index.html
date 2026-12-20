@@ -1755,7 +1755,7 @@ main.sekmeli .scr{max-height:calc(100vh - 260px)}
  const zm=t=>new Date(t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
  const durum=()=>{const a=api();const mod=(typeof RUN!=='undefined'&&RUN)?'ana':a.isRun()?a.mode():null;return Object.assign({mod,ara:!!(window.ON_ARA&&ON_ARA()),havuz:a.pool&&a.pool()},mod&&a.prog?a.prog():{})};
  // r93: taşınabilir pakette (127.0.0.1, uygulama/yb_on_isleyici.html) HERKÜL aynı klasörde herkul.html olarak durur → aynı adres, canlı bağlantı çalışır
- const herkulUrl=()=>/github\.io$/.test(location.hostname)?location.origin+'/1071.makale.veri.madenciligi/':/yb_on_isleyici\.html$/i.test(location.pathname)?'herkul.html':'../';
+ const herkulUrl=()=>/github\.io$/.test(location.hostname)?location.origin+'/YbuHastaOtomasyon1031/':/yb_on_isleyici\.html$/i.test(location.pathname)?'herkul.html':'../';
  const canli=()=>H.on&&Date.now()-H.son<30e3;
  const b=document.createElement('button');b.id='hkbag';b.type='button';
  const pan=document.createElement('div');pan.id='hkpan';
@@ -1809,7 +1809,7 @@ main.sekmeli .scr{max-height:calc(100vh - 260px)}
  (async()=>{try{if(navigator.storage&&navigator.storage.persist&&!(await navigator.storage.persisted()))await navigator.storage.persist()}catch(e){}})();
  if(!window.YBNOBET)return;
  YBNOBET.kur({ad:'Ön İşleyici',esAd:'HERKÜL',
-  esUrl:()=>/github\.io$/.test(location.hostname)?location.origin+'/1071.makale.veri.madenciligi/':/yb_on_isleyici\.html$/i.test(location.pathname)?'herkul.html':'../',
+  esUrl:()=>/github\.io$/.test(location.hostname)?location.origin+'/YbuHastaOtomasyon1031/':/yb_on_isleyici\.html$/i.test(location.pathname)?'herkul.html':'../',
   hazirMi:()=>!!window.HZ_API&&!!document.querySelector('header'),
   mesgul:()=>!!((typeof RUN!=='undefined'&&RUN)||(window.HZ_API&&HZ_API.isRun&&HZ_API.isRun())),
   takildi:()=>{if(typeof RUN==='undefined'||!RUN)return null;let last=LASTP;try{for(const [,c] of ENG)last=Math.max(last,c.tp||c.t0||0)}catch(e){}return Date.now()-last>14*60e3?'tarama 14 dk ilerlemiyor':null},
