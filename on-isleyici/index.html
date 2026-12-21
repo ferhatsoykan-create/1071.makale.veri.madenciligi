@@ -1140,6 +1140,8 @@ async function readPack(f){const R=await YBJSON.scan(f,async o=>{dbAdd(o)});if(R
  return R.kind&&R.kind!=='index'&&R.kind!=='yedek'?R.n:-1}
 
 // --- tek kaynak dosya → depoya ---
+// r104: okunan kayıt aynı anda ortak veritabanına (yb_ortak_vt) yazılır → HERKÜL hemen alır
+const vtAdd=o=>{dbAdd(o);try{window.YBVT&&YBVT.kim()==='on'&&YBVT.yaz(o)}catch(e){}};
 async function one(f,pass,rel){const ctl={t0:Date.now(),tp:Date.now(),abort:false,msg:''};
  const p=(/\.txt$/i.test(f.name)?readTxtMulti(f,rel).then(m=>m||readTxt(f)):readPdf(f,ctl)).then(v=>({ok:true,v}),e=>({ok:false,why:String(e&&e.message||e)}));
  const T=tmo(f,pass);let tid;const to=new Promise(res=>{tid=setTimeout(()=>res({ok:false,why:`zaman aşımı (${Math.round(T/1000)} sn)`,to:1}),T)});
@@ -1147,13 +1149,13 @@ async function one(f,pass,rel){const ctl={t0:Date.now(),tp:Date.now(),abort:fals
  const ms=Date.now()-ctl.t0,lm=f.lastModified,ss=sigOf(f),at=Date.now();
  if(!r.ok){if(/password|şifre/i.test(r.why))r.why='şifreli PDF';else if(/Invalid PDF|corrupt|bozuk|XRef/i.test(r.why))r.why='bozuk PDF';return r}
  const v=r.v;dbDropFrom(rel);
- if(v.parts){for(const q of v.parts)dbAdd({fmt:'ybj1',src:{rel:q.rel,name:q.name,size:q.size,lm,from:rel,ss},kind:'txt',jv:JV,pat:{id:q.id,ad:q.ad,from:rel},np:q.np,ocr:0,at,ms,pages:pack(q.pages)});return{ok:true}}
+ if(v.parts){for(const q of v.parts)vtAdd({fmt:'ybj1',src:{rel:q.rel,name:q.name,size:q.size,lm,from:rel,ss},kind:'txt',jv:JV,pat:{id:q.id,ad:q.ad,from:rel},np:q.np,ocr:0,at,ms,pages:pack(q.pages)});return{ok:true}}
  if(v.ekg||ekgName(rel)){HZ.ekg.push(rel);DB.ekg[rel]={ss,at};return{ok:true}}
- dbAdd({fmt:'ybj1',src:{rel,name:f.name,size:f.size,lm,from:rel,ss},kind:/\.txt$/i.test(f.name)?'txt':'pdf',jv:JV,np:v.np,ocr:v.ocr,at,ms,pages:pack(v.pages)});return{ok:true}}
+ vtAdd({fmt:'ybj1',src:{rel,name:f.name,size:f.size,lm,from:rel,ss},kind:/\.txt$/i.test(f.name)?'txt':'pdf',jv:JV,np:v.np,ocr:v.ocr,at,ms,pages:pack(v.pages)});return{ok:true}}
 
 // --- paketi oluştur (parçalara bölünmüş Blob listesi) ---
 function stamp(){const d=new Date(),z=n=>String(n).padStart(2,'0');return`${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`}
-function build(extra){const L=[...DB.M.values()].sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:0).map(x=>x.s);const parts=[];let cur=[],sz=0;
+function build(extra,MM){const L=[...(MM||DB.M).values()].sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:0).map(x=>x.s);const parts=[];let cur=[],sz=0;
  for(const s of L){if(sz+s.length>PART_MAX&&cur.length){parts.push(cur);cur=[];sz=0}cur.push(s);sz+=s.length}parts.push(cur);
  const at0=Date.now(),grup='yb'+at0.toString(36);return parts.map((P,i)=>{const h=JSON.stringify({fmt:PK,std:'yb-json',sv:YBJSON.sv,uretici:'on-isleyici',grup,at:at0,n:P.length,parca:i+1,parcaSay:parts.length,...(i===0?{atlanan:DB.atl,ekg:DB.ekg}:{}),...(extra||{})});
   const B=[h.slice(0,-1)+',"files":[\n'];P.forEach((s,j)=>B.push(s+(j<P.length-1?',\n':'\n')));B.push(']}\n');return new Blob(B,{type:'application/json'})})}
@@ -1357,35 +1359,34 @@ window.addEventListener('beforeunload',e=>{if(HZ.run){e.preventDefault();e.retur
 //   + JSON klasöründeki herkul_veri_*.json'lar + arşiv › _hazir içindeki .ybj hazır verileri (▶ Çalıştır ile üretilenler).
 //   Bellekteki çalışma deposu bozulmaz: geçici depoda birleştirilir, iş bitince eski hâline döner. Kaynak dosyalara dokunulmaz.
 async function disaAktar(){const b=$('#hzexp');if(b.disabled)return;
+ // r104 (kişinin 21.12 isteği): düğmeye basıldığı DAKİKAYA KADARKİ tüm veri — tarama sürerken de eksiksiz.
+ //  Çalışma deposu hiç değiştirilmez: o anki bellek verisinin kopyası alınır, üstüne JSON klasörü + arşiv › _hazir +
+ //  ortak veritabanında (yb_ortak_vt) HERKÜL'e gitmeyi bekleyen kayıtlar eklenir (aynı kaynak + hasta için en yeni kalır).
  const izin=async(d,m)=>{if(!d)return false;try{if(await d.queryPermission({mode:m})==='granted')return true;return await d.requestPermission({mode:m})==='granted'}catch(e){return false}};
- // tarama sürerken depo değişmesin diye geçici depoya geçilmez: o ana kadarki bellek verisi indirilir
- if(HZ.run){if(!DB.M.size){st('<span class="wa">Tarama sürüyor; henüz dışa aktarılacak kayıt oluşmadı.</span>');return}
-  const B=build({disaAktar:1});const base='herkul_disa_aktarim_'+stamp();for(let i=0;i<B.length;i++){dl(B[i],base+(B.length>1?`_${i+1}of${B.length}`:'')+'.json');await sleep(400)}
-  return}
  // izinleri tıklamanın hemen ardından iste (tarayıcı yalnız kullanıcı tıklamasında sorar)
  const okJ=await izin(HF.out,'read'),okH=(typeof OUT!=='undefined'&&OUT)?await izin(OUT,'read'):false;
- b.disabled=true;HZ.run=true;HZ.mode='disa';const eski=b.textContent;b.textContent='⏳ Hazırlanıyor…';
- const yedek={M:DB.M,FROM:DB.FROM,SS:DB.SS,atl:DB.atl,ekg:DB.ekg,dirty:DB.dirty};const t0=Date.now();let nJ=0,nH=0,hata=0;
- try{dbReset();DB.atl={...yedek.atl};DB.ekg={...yedek.ekg};
-  for(const [k,v] of yedek.M){DB.M.set(k,v);if(!DB.FROM.has(v.from))DB.FROM.set(v.from,new Set());DB.FROM.get(v.from).add(k)}
-  const nB=DB.M.size;
+ b.disabled=true;const eski=b.textContent;b.textContent='⏳ Hazırlanıyor…';const t0=Date.now(),an=new Date();let nJ=0,nH=0,nV=0,hata=0;
+ const T=new Map(DB.M);const nB=T.size;
+ const ekle=o=>{o=o&&o.fmt==='ybj1'?o:YBJSON.norm(o);if(!o||!o.src||!o.src.rel)return false;const k=o.src.rel+'|'+(o.pat&&o.pat.id||''),at=+o.at||0,p=T.get(k);if(p&&p.at>=at)return false;T.set(k,{s:JSON.stringify(o),at,from:fromOf(o)});return true};
+ try{
   if(okJ){for await(const [n,h] of HF.out.entries()){if(h.kind!=='file'||!isOut(n))continue;st(`💾 Dışa aktarım hazırlanıyor · JSON klasörü okunuyor: <b>${esc(n)}</b>…`);
-   try{if(await readPack(await h.getFile())>0)nJ++}catch(e){hata++}await sleep(0)}}
+   try{let y=0;await YBJSON.scan(await h.getFile(),async o=>{if(ekle(o))y++});if(y)nJ++}catch(e){hata++}await sleep(0)}}
   if(okH){let i=0;for await(const [n,h] of OUT.entries()){if(h.kind!=='file'||!/\.ybj$/i.test(n))continue;
-   try{const o=YBJSON.norm(JSON.parse(await (await h.getFile()).text()));if(o&&dbAdd(o))nH++}catch(e){hata++}
+   try{if(ekle(JSON.parse(await (await h.getFile()).text())))nH++}catch(e){hata++}
    if(++i%50===0){st(`💾 Dışa aktarım hazırlanıyor · arşiv › _hazir: <b>${i}</b> dosya okundu…`);await sleep(0)}}}
-  if(!DB.M.size){st('<span class="wa">Dışa aktarılacak veri bulunamadı.</span> Önce PDF/TXT işleyin ya da 🗂 JSON klasörünü / 🗄 arşiv kayıt klasörünü seçin.');return}
-  const n=DB.M.size,B=build({disaAktar:1}),base='herkul_disa_aktarim_'+stamp();
+  if(window.YBVT){try{st('💾 Dışa aktarım hazırlanıyor · ortak veritabanı okunuyor…');for(const x of await YBVT.bekleyen(1e9,1e15))if(ekle(x.o))nV++}catch(e){hata++}}
+  if(!T.size){st('<span class="wa">Dışa aktarılacak veri bulunamadı.</span> Önce PDF/TXT işleyin ya da 🗂 JSON klasörünü / 🗄 arşiv kayıt klasörünü seçin.');return}
+  const n=T.size,B=build({disaAktar:1,guncelleme:an.toLocaleString('tr-TR')},T),base='herkul_disa_aktarim_'+stamp();
   for(let i=0;i<B.length;i++){dl(B[i],base+(B.length>1?`_${i+1}of${B.length}`:'')+'.json');await sleep(400)}
-  const kay=[nB?`bellekten ${nB}`:'',nJ?`${nJ} JSON dosyasından`:'',nH?`_hazir'dan ${nH} yeni kayıt`:''].filter(Boolean).join(' + ');
-  st(`<span class="ok">✓ JSON dışa aktarıldı:</span> <b>${n}</b> kayıt → <b>${base}${B.length>1?` (${B.length} parça)`:''}.json</b> (İndirilenler) · ${kay||'—'}${hata?` · <span class="wa">${hata} dosya okunamadı</span>`:''} · ${((Date.now()-t0)/1000).toFixed(1)} sn. HERKÜL'de <b>İçe Aktar</b>'a sürükleyin.`)}
+  const kay=[nB?`bellekten ${nB}`:'',nJ?`${nJ} JSON dosyasından`:'',nH?`_hazir'dan ${nH} yeni kayıt`:'',nV?`ortak veritabanından ${nV} kayıt`:''].filter(Boolean).join(' + ');
+  st(`<span class="ok">✓ JSON dışa aktarıldı (${an.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})}'e kadarki veri${HZ.run||(typeof RUN!=='undefined'&&RUN)?', tarama sürüyor':''}):</span> <b>${n}</b> kayıt → <b>${base}${B.length>1?` (${B.length} parça)`:''}.json</b> (İndirilenler) · ${kay||'—'}${hata?` · <span class="wa">${hata} dosya okunamadı</span>`:''} · ${((Date.now()-t0)/1000).toFixed(1)} sn. HERKÜL'de <b>İçe Aktar</b>'a sürükleyin.`)}
  catch(e){st(`<span class="er">Dışa aktarım yapılamadı: ${esc(String(e&&e.message||e))}</span>`)}
- finally{Object.assign(DB,yedek);HZ.run=false;b.disabled=false;b.textContent=eski}}
+ finally{T.clear();b.disabled=false;b.textContent=eski}}
 {const h=$('#hzc h3');h.style.display='flex';h.style.alignItems='center';h.style.gap='8px';
  const b=document.createElement('button');b.className='btn';b.id='hzexp';b.type='button';b.textContent='💾 JSON dışa aktar';b.style.marginLeft='auto';
  b.title='Şu ana kadar oluşturulmuş tüm hazır veriyi (bellek + JSON klasörü + arşiv › _hazir) tek HERKÜL JSON dosyası olarak indirir';
  h.appendChild(b);b.onclick=disaAktar}
-window.HZ_TEST={DB,dbReset,readPack,saveDir,hfGo,HF,hfUi};
+window.HZ_TEST={DB,dbReset,dbAdd,readPack,saveDir,hfGo,HF,hfUi};
 window.HZ_API={isRun:()=>HZ.run,mode:()=>HZ.run?HZ.mode:null,stop:()=>{HZ.stop=true},out:()=>HF.out,prog:()=>({done:HZ.done,total:HZ.total,kayit:DB.M.size}),pool:()=>HF.pool&&HF.pool.name,
  // r92: HERKÜL'ün “Ön İşleyici'den güncelle” düğmesi için — bellekteki güncel veri paketi ya da JSON klasöründeki son hâl
  paketle:()=>DB.M.size?{B:build(),n:DB.M.size}:null,
@@ -2312,5 +2313,247 @@ YBHAFIZA.kur({kim:'on',es:'ana',ad:'Ön İşleyici',
  kayitKur:async h=>{if(!(await YBHAFIZA.dbGet('yb_onisleyici','kv','kayit')))await YBHAFIZA.dbPut('yb_onisleyici','kv','kayit',h)},
  izlerKur:async R=>{let n=0;const js=[...R.json.values()].sort((a,b)=>b.n-a.n);if(js.length&&!(await YBHAFIZA.dbGet('yb_onisleyici','kv','hf_out'))){await YBHAFIZA.dbPut('yb_onisleyici','kv','hf_out',js[0].h);n++}return n},
  ilkMi:async()=>!(await YBHAFIZA.dbGet('yb_onisleyici','kv','root'))&&!(await YBHAFIZA.dbGet('yb_onisleyici','kv','kayit'))&&!(await YBHAFIZA.ortGet('kayit'))});
+</script>
+<script data-ybvt="r104">
+// =====================================================================
+// r104 YB ORTAK VERİTABANI (YBVT) — HERKÜL ve Ön İşleyici'de BİREBİR AYNI tutulmalı (md5 ile denetle).
+// Kişinin isteği (21.12): iki kod sıkı haberleşsin, ortak bir konumda tek veritabanını birlikte kullansın;
+//  Ön İşleyici'nin taradığı veri hemen HERKÜL'e geçsin; HERKÜL'deki eksik hasta verileri Ön İşleyici'ye iletilsin,
+//  Ön İşleyici ikinci bir arka plan göreviyle PDF havuzunu yeniden tarayıp eksik veriyi HERKÜL'e aktarsın.
+// ORTAK KONUM: bu sitenin (ferhatsoykan-create.github.io · taşınabilir pakette 127.0.0.1) IndexedDB'si › 'yb_ortak_vt'.
+//  İki sayfa aynı siteden açıldığı için ikisi de AYNI veritabanını görür; biri kapalıyken yazılan, o açılınca alınır.
+//   • veri  : Ön İşleyici'nin okuduğu her dosyanın standart kaydı (ybj1). b=1 HERKÜL'ün alması bekleniyor · b=0 alındı
+//             (alınınca sayfa verisi silinir, başlık 7 gün tutulur). z=1 eksik veri araması sonucu (HERKÜL zorla yeniden işler)
+//   • eksik : HERKÜL'ün çıkardığı eksik verili hasta listesi + Ön İşleyici'nin arama durumu
+//             durum: bekliyor → araniyor → gonderildi | bulunamadi → (5 denemede) kalici ; HERKÜL'de tamamlanınca cozuldu
+//   • kv    : son olaylar
+//  Diskte ayna: <arşiv kayıt klasörü>/_ortak_vt/eksik.json — iki kod da okur/yazar (başka tarayıcıdan açılsa da liste kaybolmaz)
+//  Kanal: BroadcastChannel 'yb-vt' — veri · alindi · eksik · eksik-durum · var · kim
+// Uygulamaya özgü ayarlar sonda YBVT.kur({...}) ile verilir.
+// =====================================================================
+window.YBVT=(()=>{
+const DBN='yb_ortak_vt',KANAL='yb-vt',DISK='_ortak_vt',SURUM=1,ACIK=['bekliyor','araniyor','gonderildi','bulunamadi'];
+const V={kim:null,cfg:{},bc:null,dbp:null,ls:new Set(),olay:[],es:{son:0,d:null},sayac:null,diskT:null,diskSon:''};
+const now=()=>Date.now(),bekle=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const zm=t=>t?new Date(t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+// ---------- veritabanı ----------
+function ac(){if(V.dbp)return V.dbp;V.dbp=new Promise(res=>{try{const r=indexedDB.open(DBN,SURUM);
+ r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('veri')){const s=d.createObjectStore('veri',{keyPath:'k'});s.createIndex('b','b')}
+  if(!d.objectStoreNames.contains('eksik'))d.createObjectStore('eksik',{keyPath:'k'});if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv')};
+ r.onsuccess=()=>{const d=r.result;d.onversionchange=()=>{try{d.close()}catch(e){}V.dbp=null};d.onclose=()=>{V.dbp=null};res(d)};
+ r.onerror=()=>{V.dbp=null;res(null)}}catch(e){V.dbp=null;res(null)}});return V.dbp}
+const rq=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+// tek işlem (transaction): fn(store | [store…]) → sonuç ; hata / iptal → null
+async function islem(st,mod,fn){const d=await ac();if(!d)return null;return new Promise(res=>{let out=null;try{const t=d.transaction(st,mod);
+ const S=Array.isArray(st)?st.map(x=>t.objectStore(x)):t.objectStore(st);Promise.resolve().then(()=>fn(S,t)).then(v=>{out=v},e=>{console.warn('YBVT',e);try{t.abort()}catch(_){}});
+ t.oncomplete=()=>res(out);t.onerror=t.onabort=()=>res(null)}catch(e){V.dbp=null;res(null)}})}
+const anahtar=o=>String(o.src&&o.src.rel||'')+'|'+String(o.pat&&o.pat.id||'');
+// ---------- kanal ----------
+function say(m){try{V.bc&&V.bc.postMessage(Object.assign({from:V.kim,at:now()},m))}catch(e){}}
+function on(f){V.ls.add(f);return()=>V.ls.delete(f)}
+function olay(m,onemli){const o={t:now(),m};V.olay.unshift(o);V.olay.length=Math.min(V.olay.length,60);
+ if(onemli!==false)try{V.cfg.log&&V.cfg.log(m)}catch(e){}
+ islem('kv','readwrite',s=>s.put(V.olay.slice(0,60),'olay:'+V.kim));ciz()}
+// ---------- VERİ (Ön İşleyici yazar, HERKÜL alır) ----------
+async function yaz(o,ek){if(!o||o.fmt!=='ybj1'||!o.src||!o.src.rel)return false;const k=anahtar(o);let boy=0;try{boy=JSON.stringify(o).length}catch(e){return false}
+ const r=await islem('veri','readwrite',async s=>{const p=await rq(s.get(k));if(p&&p.b===1&&(+p.o.at||0)>(+o.at||0))return false;
+  s.put({k,o,at:now(),boy,b:1,z:(ek&&ek.z)||(p&&p.b===1&&p.z)?1:0,e:(ek&&ek.e)||(p&&p.b===1&&p.e)||null,kaynak:V.kim});return true});
+ if(r){V.yeniN=(V.yeniN||0)+1;if(!V._bt)V._bt=setTimeout(()=>{V._bt=null;const n=V.yeniN;V.yeniN=0;say({t:'veri',n});V.topYazilan=(V.topYazilan||0)+n;sayacPlan()},700)}
+ return!!r}
+// HERKÜL: almayı bekleyen kayıtlar (en çok maxN kayıt / maxB bayt; en az 1)
+async function bekleyen(maxN,maxB){return (await islem('veri','readonly',s=>new Promise(res=>{const out=[];let b=0;
+ const c=s.index('b').openCursor(IDBKeyRange.only(1));c.onsuccess=()=>{const cu=c.result;if(!cu)return res(out);const v=cu.value;
+  if(out.length&&(out.length>=maxN||b+(v.boy||0)>maxB))return res(out);out.push(v);b+=v.boy||0;cu.continue()};c.onerror=()=>res(out)})))||[]}
+// HERKÜL aldı: [k, at] çiftleri — arada Ön İşleyici aynı kaydın yenisini yazdıysa o yeni kayıt beklemede kalır
+async function alindi(L){return islem('veri','readwrite',async s=>{let n=0;for(const [k,at] of L){const p=await rq(s.get(k));if(p&&p.b===1&&p.at===at){p.b=0;p.ta=now();
+  p.o={fmt:p.o.fmt,src:p.o.src,kind:p.o.kind,pat:p.o.pat,np:p.o.np,at:p.o.at};p.boy=0;s.put(p);n++}}return n})}
+async function temizle(){const t=now();return islem('veri','readwrite',s=>new Promise(res=>{let n=0;const c=s.index('b').openCursor(IDBKeyRange.only(0));
+ c.onsuccess=()=>{const cu=c.result;if(!cu)return res(n);if(t-(cu.value.ta||0)>7*864e5){cu.delete();n++}cu.continue()};c.onerror=()=>res(n)}))}
+// ---------- EKSİK (HERKÜL bildirir, Ön İşleyici arar) ----------
+async function eksikListe(){return (await islem('eksik','readonly',s=>rq(s.getAll())))||[]}
+// HERKÜL: güncel eksik listesinin tamamı. Listede olmayan açık kayıt → cozuldu; çözülmüş hasta yeniden eksikse → bekliyor
+async function eksikBildir(L){const t=now();const R=await islem('eksik','readwrite',async s=>{const E=await rq(s.getAll());const M=new Map(E.map(x=>[x.k,x])),S=new Set();let yeni=0,coz=0,tekrar=0;
+  for(const x of L){S.add(x.k);const p=M.get(x.k);
+   if(!p){s.put(Object.assign({durum:'bekliyor',deneme:0,sonDeneme:0,sonuc:'',ilk:t},x,{u:t}));yeni++;continue}
+   const q=Object.assign({},p,x,{pn:x.pn&&x.pn.length?x.pn:p.pn||[],dosya:x.dosya&&x.dosya.length?x.dosya:p.dosya||[],durum:p.durum,deneme:p.deneme,sonDeneme:p.sonDeneme,sonuc:p.sonuc,ilk:p.ilk||t,u:t});
+   if(p.durum==='cozuldu'||(p.durum==='kalici'&&p.neden!==x.neden)){q.durum='bekliyor';q.deneme=0;q.sonDeneme=0;q.sonuc='';tekrar++}
+   s.put(q)}
+  for(const p of E){if(S.has(p.k))continue;
+   if(p.durum!=='cozuldu'){p.durum='cozuldu';p.cozum=t;p.u=t;s.put(p);coz++}
+   else if(t-(p.cozum||p.u||0)>30*864e5)s.delete(p.k)}
+  return{yeni,coz,tekrar,n:L.length}});
+ if(R){say({t:'eksik',...R});diskPlan(3e3);sayacPlan()}return R}
+// Ön İşleyici: arama durumu
+async function eksikDurum(k,patch){const r=await islem('eksik','readwrite',async s=>{const p=await rq(s.get(k));if(!p)return null;Object.assign(p,patch,{ud:now()});s.put(p);return p});
+ if(r){say({t:'eksik-durum',k,durum:r.durum});diskPlan(15e3);sayacPlan()}return r}
+// ---------- sayaçlar ----------
+async function sayac(){const r=await islem(['veri','eksik'],'readonly',async ([v,e])=>{const bek=await rq(v.index('b').count(IDBKeyRange.only(1))),top=await rq(v.count());
+ const E=await rq(e.getAll());const D={};let acik=0;E.forEach(x=>{D[x.durum]=(D[x.durum]||0)+1;if(ACIK.includes(x.durum))acik++});return{bek,alinan:top-bek,eksik:E.length,acik,D,at:now()}});
+ if(r){V.sayac=r;ciz()}return r}
+function sayacPlan(){if(V._st)return;V._st=setTimeout(()=>{V._st=null;sayac()},1500)}
+// ---------- disk aynası: <kayıt>/_ortak_vt/eksik.json ----------
+const surE=x=>Math.max(x.u||0,x.ud||0);
+function diskPlan(ms){clearTimeout(V.diskT);V.diskT=setTimeout(diskEsitle,ms||60e3)}
+async function diskEsitle(){let n=0;try{const h=V.cfg.kayit&&await V.cfg.kayit();if(!h)return 0;if((await h.queryPermission({mode:'readwrite'}))!=='granted')return 0;
+  const d=await h.getDirectoryHandle(DISK,{create:true});let D=null;try{D=JSON.parse(await (await (await d.getFileHandle('eksik.json')).getFile()).text())}catch(e){}
+  const L=D&&Array.isArray(D.L)?D.L:[];
+  const sonuc=await islem('eksik','readwrite',async s=>{const E=await rq(s.getAll());const M=new Map(E.map(x=>[x.k,x]));let al=0;
+   for(const x of L){if(!x||!x.k)continue;const p=M.get(x.k);if(!p||surE(x)>surE(p)){s.put(x);M.set(x.k,x);al++}}return{al,T:[...M.values()]}});
+  if(!sonuc)return 0;n=sonuc.al;const imza=sonuc.T.length+'|'+sonuc.T.reduce((a,x)=>Math.max(a,surE(x)),0);
+  if(imza!==V.diskSon||!D){const fh=await d.getFileHandle('eksik.json',{create:true});const w=await fh.createWritable();
+   await w.write(JSON.stringify({fmt:'yb-ortak-vt-eksik',sv:SURUM,at:now(),yazan:V.kim,L:sonuc.T}));await w.close();V.diskSon=imza}
+  if(n){olay(`💾 Diskteki ortak listeden ${n} eksik hasta kaydı alındı`);say({t:'eksik',yeni:n})}}
+ catch(e){console.warn('YBVT disk',e)}finally{diskPlan()}return n}
+// ---------- rozet + panel ----------
+const css=`#ybvt{border:0;border-radius:8px;padding:5px 10px;font:700 12px system-ui,Segoe UI,Arial;cursor:pointer;white-space:nowrap;background:#e0f2fe;color:#075985;margin-left:6px}
+#ybvt.is{background:#fde68a;color:#713f12}#ybvt.ok{background:#bbf7d0;color:#14532d}
+#ybvtpan{display:none;position:fixed;top:56px;right:14px;z-index:9000;width:min(680px,94vw);max-height:80vh;overflow:auto;background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.25);padding:12px 14px;font:13px system-ui,Segoe UI,Arial}
+#ybvtpan h4{margin:0 0 8px;font-size:15px}#ybvtpan .r{margin:5px 0}#ybvtpan .m{color:#64748b;font-size:12px}#ybvtpan table{border-collapse:collapse;width:100%;font-size:12px;margin-top:6px}
+#ybvtpan td,#ybvtpan th{border-bottom:1px solid #e2e8f0;padding:3px 5px;text-align:left;vertical-align:top}#ybvtpan .ybk{display:inline-block;min-width:22px;padding:1px 6px;border-radius:9px;background:#e2e8f0;color:#0f172a;margin-right:4px;font-weight:700;text-align:center}
+#ybvtpan button{border:1px solid #0e7490;background:#0e7490;color:#fff;border-radius:7px;padding:4px 10px;font:600 12px system-ui;cursor:pointer;margin:4px 6px 0 0}#ybvtpan button.g{background:#fff;color:#0e7490}`;
+const DAD={bekliyor:'bekliyor',araniyor:'aranıyor',gonderildi:'gönderildi',bulunamadi:'bulunamadı',kalici:'bulunamadı (kalıcı)',cozuldu:'çözüldü'};
+const b=document.createElement('button');b.id='ybvt';b.type='button';const pan=document.createElement('div');pan.id='ybvtpan';
+function yer(){if(b.isConnected)return;try{if(V.cfg.yer)V.cfg.yer(b)}catch(e){}if(!b.isConnected)return;document.body.appendChild(pan);if(!document.getElementById('ybvtcss')){const st=document.createElement('style');st.id='ybvtcss';st.textContent=css;document.head.appendChild(st)}}
+const esAcik=()=>V.es.d&&now()-V.es.son<20e3;
+function ciz(){if(!V.kim)return;yer();const c=V.sayac||{bek:0,acik:0,D:{}};const es=esAcik();
+ const ana=V.kim==='ana';const bek=c.bek||0,acik=c.acik||0;
+ b.className=bek||(c.D&&(c.D.araniyor||0))?'is':es?'ok':'';
+ b.textContent=`🗄 Ortak VT${bek?` · ⇄ ${bek}`:''}${acik?` · 🩺 ${acik}`:''}`;
+ b.title=`Ortak veritabanı (yb_ortak_vt) — ${V.cfg.esAd||'karşı program'} ${es?'açık, birlikte çalışıyor':'bu tarayıcıda açık değil (yazılanlar açılınca alınır)'}\n${ana?'Alınmayı bekleyen':'HERKÜL\'e gidecek'}: ${bek} kayıt · açık eksik hasta: ${acik}`;
+ if(pan.style.display==='block')panCiz()}
+async function panCiz(){const c=V.sayac||{D:{}};const D=c.D||{};const es=esAcik();
+ let E=[];try{E=(await eksikListe()).filter(x=>x.durum!=='cozuldu').sort((a,b2)=>(ACIK.indexOf(a.durum)<0)-(ACIK.indexOf(b2.durum)<0)||surE(b2)-surE(a)).slice(0,60)}catch(e){}
+ const dg=(V.cfg.dugmeler?V.cfg.dugmeler():[]);
+ pan.innerHTML=`<h4>🗄 Ortak veritabanı — HERKÜL ⇄ Ön İşleyici</h4>
+ <div class="r">${es?`<b style="color:#15803d">● ${esc(V.cfg.esAd)} açık</b> — ortak veritabanı birlikte kullanılıyor${V.es.d&&V.es.d.is?` · <span class="m">${esc(V.es.d.is)}</span>`:''}`:`<b style="color:#64748b">○ ${esc(V.cfg.esAd)} bu tarayıcıda açık değil</b> <span class="m">— yazılanlar ortak veritabanında bekler, açılınca alınır</span>`}</div>
+ <div class="r">⇄ <b>Taranan veri:</b> <span class="ybk">${c.bek||0}</span>${V.kim==='ana'?'Ön İşleyici\'den gelmiş, alınmayı bekliyor':'HERKÜL\'ün almasını bekliyor'} · <span class="ybk">${c.alinan||0}</span>HERKÜL aldı (son 7 gün)</div>
+ <div class="r">🩺 <b>Eksik verili hasta:</b> ${['bekliyor','araniyor','gonderildi','bulunamadi','kalici','cozuldu'].map(d=>`<span class="ybk">${D[d]||0}</span>${DAD[d]}`).join(' · ')}</div>
+ ${V.cfg.durum?`<div class="r m">${V.cfg.durum()}</div>`:''}
+ <div>${dg.map((x,i)=>`<button type="button" data-i="${i}" class="${x.g?'g':''}">${esc(x.ad)}</button>`).join('')}</div>
+ ${E.length?`<table><tr><th>Hasta no</th><th>Ad</th><th>Eksik</th><th>Durum</th><th>Sonuç</th></tr>${E.map(x=>`<tr><td>${esc(x.no)}</td><td>${esc(x.ad||'')}</td><td>${esc(x.not||x.neden)}</td><td>${esc(DAD[x.durum]||x.durum)}${x.deneme?` <span class="m">(${x.deneme}. deneme)</span>`:''}</td><td class="m">${esc(x.sonuc||'')}</td></tr>`).join('')}</table>`:'<div class="r m">Açık eksik hasta kaydı yok.</div>'}
+ <div class="r" style="margin-top:8px"><b>Son olaylar</b>${V.olay.slice(0,14).map(o=>`<div class="m">${new Date(o.t).toLocaleTimeString('tr-TR')} · ${esc(o.m)}</div>`).join('')||'<div class="m">—</div>'}</div>
+ <div class="m" style="margin-top:8px">Ortak konum: bu sitenin tarayıcı veritabanı <b>yb_ortak_vt</b> (iki sayfa da aynı veritabanını kullanır) · eksik listesi ayrıca arşiv kayıt klasörü › <b>_ortak_vt/eksik.json</b> dosyasında tutulur.</div>`;
+ pan.querySelectorAll('button[data-i]').forEach(x=>x.onclick=()=>{try{dg[+x.dataset.i].fn()}catch(e){console.warn(e)}setTimeout(()=>{sayac();panCiz()},800)})}
+b.onclick=e=>{e.stopPropagation();const a=pan.style.display==='block';pan.style.display=a?'none':'block';if(!a){sayac().then(panCiz)}};
+document.addEventListener('click',e=>{if(pan.style.display==='block'&&!pan.contains(e.target)&&e.target!==b)pan.style.display='none'});
+// ---------- kurulum ----------
+function kur(cfg){V.cfg=cfg||{};V.kim=V.cfg.kim;
+ try{V.bc=new BroadcastChannel(KANAL);V.bc.onmessage=e=>{const m=e.data;if(!m||m.from===V.kim)return;
+   if(m.t==='var'||m.t==='kim'){V.es={son:now(),d:m.d||{}};if(m.t==='kim')say({t:'var',d:V.cfg.ben?V.cfg.ben():{}})}
+   else if(m.t==='gitti'){V.es={son:0,d:null}}
+   else V.es.son=Math.max(V.es.son,now()-15e3);
+   if(m.t==='veri'||m.t==='alindi'||m.t==='eksik'||m.t==='eksik-durum')sayacPlan();
+   V.ls.forEach(f=>{try{f(m)}catch(x){console.warn(x)}});ciz()}}catch(e){}
+ islem('kv','readonly',s=>rq(s.get('olay:'+V.kim))).then(L=>{if(Array.isArray(L)&&!V.olay.length)V.olay=L}).catch(()=>{});
+ const basla=()=>{yer();ciz();sayac();say({t:'kim',d:V.cfg.ben?V.cfg.ben():{}})};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',basla);else basla();
+ setInterval(()=>{say({t:'var',d:V.cfg.ben?V.cfg.ben():{}});ciz()},5e3);setInterval(sayac,30e3);
+ setTimeout(diskEsitle,25e3);setInterval(temizle,6*36e5);setTimeout(temizle,60e3);
+ addEventListener('pagehide',()=>say({t:'gitti'}))}
+return{kur,on,say,olay,yaz,bekleyen,alindi,temizle,eksikListe,eksikBildir,eksikDurum,sayac,diskEsitle,ac,ACIK,kim:()=>V.kim,esAcik,anahtar,panel:()=>{pan.style.display='block';sayac().then(panCiz)}};
+})();
+</script>
+<script>
+// =====================================================================
+// r104 — Ön İşleyici tarafı: taranan veri ANINDA ortak veritabanına + EKSİK VERİ İKİNCİ ARKA PLAN GÖREVİ
+//  1) Okunan her dosyanın kaydı (arşiv modunda _hazir'a yazılan .ybj, klasör modunda birleştirme deposuna giren kayıt)
+//     aynı anda ortak veritabanına (yb_ortak_vt › veri) yazılır ve HERKÜL'e kanaldan haber verilir → HERKÜL hemen alır.
+//  2) 🩺 Eksik veri görevi (ana taramadan bağımsız, onunla birlikte çalışır; dakikada bir ve HERKÜL yeni eksik bildirince):
+//     HERKÜL'ün ortak veritabanına yazdığı eksik hastalar sırayla ele alınır (önce PDF'i hiç olmayanlar):
+//      a) daha önce okunmuş veride (bellek / _hazir) bu hastaya ait kayıt varsa hemen yeniden gönderilir
+//      b) havuz(lar)daki dosya adları taranır: hasta no / diğer protokol no'ları ya da HERKÜL'ün bildirdiği dosya adı
+//         geçen dosyalar ZORLA yeniden okunur (gerekirse OCR) ve ortak veritabanına "eksik veri sonucu" olarak yazılır
+//      c) sonuç durum olarak işlenir: gönderildi / bulunamadı; 6 saat sonra yeniden denenir, 5 denemede (veri eksikse 2) kalıcı
+//     Havuza yeni dosya gelince 'bulunamadı / kalıcı' hastalar için yeni dosyalara yeniden bakılır.
+//     Dosyalar tek tek, aralarda nefes alınarak okunur → ana tarama yavaşlamaz; bellek dolarsa beklenir.
+// =====================================================================
+YBVT.kur({kim:'on',esAd:'HERKÜL',
+ yer:el=>{const a=document.getElementById('hkbag');if(a)a.after(el);else{const h=document.querySelector('header');h&&h.append(el)}},
+ kayit:async()=>{try{return (typeof KAYIT!=='undefined'&&KAYIT)||await ortGet('kayit')}catch(e){return null}},
+ ben:()=>({is:window.YBVT_ON&&YBVT_ON.is()||''}),
+ log:m=>{try{dg('işlem',m)}catch(e){}},
+ durum:()=>window.YBVT_ON?YBVT_ON.durum():'',
+ dugmeler:()=>[{ad:'🩺 Eksikleri şimdi ara',fn:()=>YBVT_ON.tur(true)},{ad:window.YBVT_ON&&YBVT_ON.kapali()?'▶ Eksik veri görevini aç':'⏸ Eksik veri görevini kapat',g:1,fn:()=>YBVT_ON.ac(YBVT_ON.kapali())},{ad:'💾 Diskle eşitle',g:1,fn:()=>YBVT.diskEsitle()}]});
+// 1) arşiv modu: _hazir'a yazılan her hazır veri aynı anda ortak veritabanına
+{const _wo=writeOut;writeOut=async function(name,obj){const r=await _wo.apply(this,arguments);try{if(/\.ybj$/i.test(name)&&obj&&typeof obj==='object'&&obj.fmt==='ybj1')YBVT.yaz(obj)}catch(e){}return r}}
+// 2) 🩺 eksik veri görevi
+(()=>{try{
+ const LSK='ybvt_eksikKapali',MAXD={'pdf-yok':5,'veri-eksik':2},ARA=6*36e5,PARTI=15;
+ const kapali=()=>{try{return localStorage.getItem(LSK)==='1'}catch(e){return false}};
+ const S={calis:false,is:'',son:null,top:{hasta:0,dosya:0,kayit:0},imza:new Map(),onceki:new Map()};
+ const dur=t=>{S.is=t;try{YBVT.say({t:'var',d:{is:t}})}catch(e){}};
+ const bosNefes=async()=>{await sleep(80);for(let i=0;i<60&&typeof memHigh==='function'&&memHigh();i++)await sleep(2000)};
+ const rakam=k=>new RegExp('(^|\\D)'+String(k).replace(/\D/g,'')+'(\\D|$)');
+ // havuzlar: arşiv modu (▶ Çalıştır) ve klasör modu (📂) havuzları — okuma izni olanlar
+ async function havuzlar(){const H=[];try{if(typeof ROOT!=='undefined'&&ROOT)H.push(ROOT)}catch(e){}
+  try{const p=window.HF_API&&HF_API.pool;if(p){let ayni=false;for(const h of H){try{if(await h.isSameEntry(p))ayni=true}catch(e){}}if(!ayni)H.push(p)}}catch(e){}
+  const out=[];for(const h of H){try{if((await h.queryPermission({mode:'read'}))==='granted')out.push(h)}catch(e){}}return out}
+ // havuzdaki PDF/TXT adları (dosya içi okunmaz; 20 dk önbellek)
+ const LST=new Map();
+ async function liste(h,taze){const c=LST.get(h.name);if(c&&!taze&&Date.now()-c.at<20*60e3)return c.L;const L=[];let i=0;
+  const gez=async(d,b,der)=>{if(der>12)return;try{for await(const [n,ch] of d.entries()){if(++i%400===0)await sleep(0);
+     if(ch.kind==='directory'){if(/^(_ybhazir|_hazir|_birlestirildi|_parca|_excel|_ortak|_ortak_vt|_YB_HAFIZA|_isciler|YB_Otomasyon_Kayit)$/i.test(n)||n[0]==='.')continue;await gez(ch,b+n+'/',der+1)}
+     else if(/\.(pdf|txt)$/i.test(n))L.push(b+n)}}catch(e){}};
+  await gez(h,'',0);LST.set(h.name,{at:Date.now(),L});return L}
+ async function dosya(h,rel){const p=rel.split('/');let d=h;for(const x of p.slice(0,-1))d=await d.getDirectoryHandle(x);return (await d.getFileHandle(p[p.length-1])).getFile()}
+ function eslestir(x,L){const R=[x.no,...(x.pn||[])].map(s=>String(s||'').replace(/\D/g,'')).filter(k=>k.length>=5).map(rakam);
+  const A=new Set((x.dosya||[]).map(s=>String(s).toLocaleLowerCase('tr')));const out=[];
+  for(const rel of L){const n=rel.split('/').pop().toLocaleLowerCase('tr');if(A.has(n)||R.some(r=>r.test(rel)))out.push(rel)}return out}
+ // tek dosyayı oku → standart kayıt(lar) (klasör modundaki okuyucunun aynısı; uzun süre sınırı)
+ async function oku(f,rel){const ctl={t0:Date.now(),tp:Date.now(),abort:false,msg:''};
+  const p=(/\.txt$/i.test(rel)?readTxtMulti(f,rel).then(m=>m||readTxt(f)):readPdf(f,ctl)).then(v=>({ok:true,v}),e=>({ok:false,why:String(e&&e.message||e)}));
+  const T=tmo(f,2);let tid;const to=new Promise(res=>{tid=setTimeout(()=>res({ok:false,why:`zaman aşımı (${Math.round(T/1000)} sn)`,to:1}),T)});
+  const r=await Promise.race([p,to]);clearTimeout(tid);if(r.to){ctl.abort=true;try{ctl.task&&ctl.task.destroy()}catch(e){}try{ctl.w&&killW(ctl.w)}catch(e){}}
+  if(!r.ok)return{recs:[],why:/password|şifre/i.test(r.why)?'şifreli PDF':/Invalid PDF|corrupt|XRef/i.test(r.why)?'bozuk PDF':r.why};
+  const v=r.v,lm=f.lastModified,ss=f.size+'|'+lm,at=Date.now(),ms=at-ctl.t0;
+  if(v.parts)return{recs:v.parts.map(q=>({fmt:'ybj1',src:{rel:q.rel,name:q.name,size:q.size,lm,from:rel,ss},kind:'txt',jv:1,pat:{id:q.id,ad:q.ad,from:rel},np:q.np,ocr:0,at,ms,pages:pack(q.pages)}))};
+  if(v.ekg||ekgName(rel))return{recs:[],why:'EKG (görüntü) — HERKÜL\'e PDF olarak verilmeli'};
+  return{recs:[{fmt:'ybj1',src:{rel,name:f.name,size:f.size,lm,from:rel,ss},kind:/\.txt$/i.test(f.name)?'txt':'pdf',jv:1,np:v.np,ocr:v.ocr,at,ms,pages:pack(v.pages)}]}}
+ // a) daha önce okunmuş veride bu hasta
+ async function bellekten(x,R){const ek={z:1,e:x.k};let n=0;const keys=[x.no,...(x.pn||[])].map(String).filter(k=>k.length>=5);const re=keys.map(rakam);
+  const A=new Set((x.dosya||[]).map(s=>String(s).toLocaleLowerCase('tr')));const uy=k=>re.some(r=>r.test(k))||A.has(String(k).split('|')[0].split('/').pop().toLocaleLowerCase('tr'));
+  try{const DB=window.HZ_TEST&&HZ_TEST.DB;if(DB&&DB.M)for(const [k,v] of DB.M){if(!uy(k))continue;try{const o=JSON.parse(v.s);if(await YBVT.yaz(o,ek)){n++;R.add(o.src.from||o.src.rel)}}catch(e){}}}catch(e){}
+  try{if(typeof IDX!=='undefined'&&typeof OUT!=='undefined'&&OUT)for(const [rel,o] of Object.entries(IDX)){if(!o||!uy(rel+'|'))continue;
+    const outs=o.multi?o.multi.map(m=>m.out):o.out?[o.out]:[];for(const nm of outs){try{const j=JSON.parse(await (await (await OUT.getFileHandle(nm)).getFile()).text());if(await YBVT.yaz(j,ek)){n++;R.add(rel)}}catch(e){}}}}catch(e){}
+  return n}
+ // tek hasta
+ async function coz(x,H){const ek={z:1,e:x.k};const not=[];let kayit=0,dsy=0;const gitti=new Set();
+  if(x.neden==='pdf-yok'){kayit+=await bellekten(x,gitti);if(kayit)not.push(`${kayit} kayıt önceden okunmuş veriden`)}
+  let bul=0;for(const h of H){const L=await liste(h);const M=eslestir(x,L).filter(r=>!gitti.has(r)).slice(0,40);bul+=M.length;
+   for(const rel of M){dur(`🩺 ${x.no}: ${rel.split('/').pop()} okunuyor`);try{const f=await dosya(h,rel);const r=await oku(f,rel);
+     for(const o of r.recs){if(await YBVT.yaz(o,ek))kayit++;try{HZ_TEST&&HZ_TEST.dbAdd&&HZ_TEST.dbAdd(o)}catch(e){}}if(r.recs.length)dsy++;else if(r.why)not.push(rel.split('/').pop()+': '+r.why)}
+    catch(e){not.push(rel.split('/').pop()+': açılamadı')}await bosNefes()}}
+  return{kayit,dsy,bul,not}}
+ const secilir=(x,t)=>x.durum==='bekliyor'||(x.durum==='araniyor'&&t-(x.ud||0)>30*60e3)||((x.durum==='gonderildi'||x.durum==='bulunamadi')&&t-(x.sonDeneme||0)>ARA&&(x.deneme||0)<(MAXD[x.neden]||5));
+ async function tur(elle){if(S.calis)return;if(kapali()&&!elle)return;if(window.DEVR)return;S.calis=true;
+  try{const H=await havuzlar();let E=await YBVT.eksikListe();const t=Date.now();
+   // havuza yeni dosya geldiyse: bulunamadı / kalıcı hastalar için yalnız YENİ dosyalara bak
+   for(const h of H){const L=await liste(h);const im=L.length+'|'+L[L.length-1];const eski=S.imza.get(h.name);S.imza.set(h.name,im);
+    if(eski&&eski!==im){const once=S.onceki.get(h.name)||new Set();const Y=L.filter(r=>!once.has(r));
+     if(Y.length)for(const x of E)if((x.durum==='bulunamadi'||x.durum==='kalici')&&eslestir(x,Y).length){await YBVT.eksikDurum(x.k,{durum:'bekliyor',deneme:0,sonuc:'havuza yeni dosya geldi'});x.durum='bekliyor'}}
+    S.onceki.set(h.name,new Set(L))}
+   let L=E.filter(x=>secilir(x,t)||(elle&&x.durum==='bulunamadi'));if(!L.length){dur('');return}
+   if(!H.length){dur('');S.son={at:t,msg:`${L.length} eksik hasta bekliyor — havuz klasörü seçilmemiş ya da okuma izni yok`};return}
+   L.sort((a,b)=>(a.neden==='pdf-yok'?0:1)-(b.neden==='pdf-yok'?0:1)||(a.deneme||0)-(b.deneme||0)||(a.ilk||0)-(b.ilk||0));
+   let ht=0,dt=0,kt=0;
+   for(const x of L.slice(0,PARTI)){if(kapali()&&!elle)break;await YBVT.eksikDurum(x.k,{durum:'araniyor'});dur(`🩺 ${x.no} aranıyor`);
+    let r;try{r=await coz(x,H)}catch(e){r={kayit:0,dsy:0,bul:0,not:['hata: '+(e&&e.message||e)]}}
+    const den=(x.deneme||0)+1,son=r.kayit>0;
+    const sonuc=son?`${r.dsy?r.dsy+' dosya yeniden okundu · ':''}${r.kayit} kayıt HERKÜL'e gönderildi${r.not.length?' · '+r.not.slice(0,2).join('; '):''}`
+     :r.bul?`havuzda ${r.bul} dosya bulundu ama veri çıkmadı${r.not.length?': '+r.not.slice(0,2).join('; '):''}`:'havuzda bu hastanın numarası / dosya adı geçen dosya yok';
+    await YBVT.eksikDurum(x.k,{durum:son?'gonderildi':den>=(MAXD[x.neden]||5)?'kalici':'bulunamadi',deneme:den,sonDeneme:Date.now(),sonuc});
+    ht++;dt+=r.dsy;kt+=r.kayit;await bosNefes()}
+   S.top.hasta+=ht;S.top.dosya+=dt;S.top.kayit+=kt;S.son={at:Date.now(),msg:`${ht} hasta arandı · ${dt} dosya yeniden okundu · ${kt} kayıt gönderildi`};
+   if(ht)YBVT.olay(`🩺 Eksik veri görevi: ${ht} hasta arandı · ${dt} dosya yeniden okundu · ${kt} kayıt HERKÜL'e gönderildi`);
+   if(L.length>PARTI)setTimeout(()=>tur(false),5e3)}
+  catch(e){console.warn('r104 eksik görevi',e)}finally{S.calis=false;dur('')}}
+ setTimeout(()=>tur(false),20e3);setInterval(()=>tur(false),60e3);
+ YBVT.on(m=>{if(m.from==='ana'&&m.t==='eksik'&&(m.yeni||m.tekrar))setTimeout(()=>tur(false),3e3)});
+ window.YBVT_ON={tur,kapali,is:()=>S.is,
+  ac:v=>{try{v?localStorage.removeItem(LSK):localStorage.setItem(LSK,'1')}catch(e){}YBVT.olay(v?'▶ Eksik veri görevi açıldı':'⏸ Eksik veri görevi kapatıldı');if(v)setTimeout(()=>tur(false),500)},
+  durum:()=>`🩺 Eksik veri görevi: ${kapali()?'<b>kapalı</b>':S.calis?'<b>çalışıyor</b>':'açık (dakikada bir denetler)'}${S.is?' · '+esc(S.is):''} · son tur: ${S.son?`${new Date(S.son.at).toLocaleTimeString('tr-TR')} — ${esc(S.son.msg)}`:'—'} · bu oturumda ${S.top.hasta} hasta / ${S.top.dosya} dosya / ${S.top.kayit} kayıt`,
+  test:{eslestir,oku,coz,liste,havuzlar}};
+}catch(e){console.error('r104 Ön İşleyici ortak VT',e)}})();
 </script>
 </body></html>
