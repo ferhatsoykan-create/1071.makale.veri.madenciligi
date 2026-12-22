@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>YB PDF / TXT / Excel Ön İşleyici</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M27.2 11.1L28.0 1.8L36.0 1.8L36.8 11.1A21.5 21.5 0 0 1 43.4 13.8L43.4 13.8L50.6 7.8L56.2 13.4L50.2 20.6A21.5 21.5 0 0 1 52.9 27.2L52.9 27.2L62.2 28.0L62.2 36.0L52.9 36.8A21.5 21.5 0 0 1 50.2 43.4L50.2 43.4L56.2 50.6L50.6 56.2L43.4 50.2A21.5 21.5 0 0 1 36.8 52.9L36.8 52.9L36.0 62.2L28.0 62.2L27.2 52.9A21.5 21.5 0 0 1 20.6 50.2L20.6 50.2L13.4 56.2L7.8 50.6L13.8 43.4A21.5 21.5 0 0 1 11.1 36.8L11.1 36.8L1.8 36.0L1.8 28.0L11.1 27.2A21.5 21.5 0 0 1 13.8 20.6L13.8 20.6L7.8 13.4L13.4 7.8L20.6 13.8A21.5 21.5 0 0 1 27.2 11.1ZM23 32a9 9 0 1 0 18 0a9 9 0 1 0-18 0Z' fill='%23fbbf24' stroke='%2392400e' stroke-width='1.5' stroke-linejoin='round' fill-rule='evenodd'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%2392400e' stroke-opacity='.45' stroke-width='2'/%3E%3C/svg%3E">
+<style>/* r107: dönen dişli amblemi */
+.amb{display:inline-block;width:1.6em;height:1.6em;margin-right:.3em;vertical-align:middle;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M27.2 11.1L28.0 1.8L36.0 1.8L36.8 11.1A21.5 21.5 0 0 1 43.4 13.8L43.4 13.8L50.6 7.8L56.2 13.4L50.2 20.6A21.5 21.5 0 0 1 52.9 27.2L52.9 27.2L62.2 28.0L62.2 36.0L52.9 36.8A21.5 21.5 0 0 1 50.2 43.4L50.2 43.4L56.2 50.6L50.6 56.2L43.4 50.2A21.5 21.5 0 0 1 36.8 52.9L36.8 52.9L36.0 62.2L28.0 62.2L27.2 52.9A21.5 21.5 0 0 1 20.6 50.2L20.6 50.2L13.4 56.2L7.8 50.6L13.8 43.4A21.5 21.5 0 0 1 11.1 36.8L11.1 36.8L1.8 36.0L1.8 28.0L11.1 27.2A21.5 21.5 0 0 1 13.8 20.6L13.8 20.6L7.8 13.4L13.4 7.8L20.6 13.8A21.5 21.5 0 0 1 27.2 11.1ZM23 32a9 9 0 1 0 18 0a9 9 0 1 0-18 0Z' fill='%23fbbf24' stroke='%2392400e' stroke-width='1.5' stroke-linejoin='round' fill-rule='evenodd'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%2392400e' stroke-opacity='.45' stroke-width='2'/%3E%3C/svg%3E") center/contain no-repeat;animation:ambdon 6s linear infinite}
+@keyframes ambdon{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.amb{animation:none}}</style>
 <script src="lib/pdfjs/pdf.min.js"></script>
 <style>
 :root{--pri:#0b5cad;--bd:#d6dde6;--bg:#f3f6fa;--mut:#64748b}
@@ -235,7 +240,7 @@ window.YBNOBET={get kim(){return N.kim},get id(){return N.id},yenile:(neden,elle
 })();
 </script>
 </head><body>
-<header><h1>⚙ YB PDF / TXT / Excel Ön İşleyici</h1><span class="sm">PDF, TXT ve Excel dosyalarını HERKÜL için hazır veriye (JSON) dönüştürür</span><span class="sp"></span><span class="sm" id="hw"></span></header>
+<header><h1><span class="amb" aria-hidden="true"></span>YB PDF / TXT / Excel Ön İşleyici</h1><span class="sm">PDF, TXT ve Excel dosyalarını HERKÜL için hazır veriye (JSON) dönüştürür</span><span class="sp"></span><span class="sm" id="hw"></span></header>
 <main>
 <div class="card" id="hzc" style="border:2px solid #0e7490"><h3>⚡ HERKÜL JSON aktarımı</h3>
  <div style="background:#ecfeff;border:1px solid #a5f3fc;border-radius:10px;padding:10px 12px">
