@@ -251,7 +251,7 @@ window.YBNOBET={get kim(){return N.kim},get id(){return N.id},yenile:(neden,elle
   <div class="row" style="margin-top:8px"><button class="btn" id="hfgo" style="font-weight:600">▶ Tara ve birleştir</button>
    <label class="sm" title="Bekleme süresini beklemeden okunamayanların hepsini şimdi yeniden dener"><input type="checkbox" id="hfre"> Okunamayanları hemen yeniden dene</label>
    <label class="sm" title="Program açıkken her 30 dk'da yeni / değişmiş PDF'ler alınır; her gün o günün tarihli JSON'u üretilir"><input type="checkbox" id="hfauto"> Otomatik: açık kaldıkça her 30 dk'da çalış</label></div>
-  <div class="sm muted" style="margin-top:4px">Sonuç: JSON klasörü › <b>herkul_veri_YYYY-AA-GG.json</b> (her gün yeni tarihli dosya; içinde son güncelleme tarih-saati). Taranmış PDF'lerde gerekirse OCR yapılır. Okunamayan PDF'ler sonraki çalışmalarda (1 sa arayla, en çok 5 kez) kendiliğinden yeniden denenir. Klasördeki eski JSON'lar okunur, birleştirilir (aynı kaynak için en yeni kayıt kalır), sonra <b>_birlestirildi</b> alt klasörüne taşınır — silinmez. Yalnız yeni / değişmiş PDF'ler okunur.</div>
+  <div class="sm muted" style="margin-top:4px">Sonuç: JSON klasörü › <b>herkul_veri_YYYY-AA-GG.json</b> (her gün yeni tarihli dosya; içinde son güncelleme tarih-saati). Taranmış PDF'lerde gerekirse OCR yapılır. Süresi yetmeyen PDF'e her sonraki çalışmada bir önceki sürenin 2 katı verilir (en çok 60 dk); başka nedenle okunamayanlar 1 sa arayla, en çok 5 kez yeniden denenir. Klasördeki eski JSON'lar okunur, birleştirilir (aynı kaynak için en yeni kayıt kalır), sonra <b>_birlestirildi</b> alt klasörüne taşınır — silinmez. Yalnız yeni / değişmiş PDF'ler okunur.</div>
  </div>
  <div style="margin-top:10px;font-weight:600">⚡ Hızlı mod — sürükle-bırak</div>
  <div id="hzdrop" style="border:2px dashed #0e7490;border-radius:12px;padding:16px;text-align:center;background:#f0fdfa;cursor:pointer;margin-top:4px">
@@ -279,7 +279,7 @@ window.YBNOBET={get kim(){return N.kim},get id(){return N.id},yenile:(neden,elle
  <div id="eng" style="margin-top:8px"></div></div>
 <div class="card"><h3>Takılan / okunamayan dosyalar <span class="sp" style="flex:1"></span><button class="btn g" id="retry">🔁 Takılanları yeniden dene</button></h3><div class="scr"><table><thead><tr><th>Dosya</th><th>MB</th><th>Neden</th><th>Deneme</th><th>Durum</th></tr></thead><tbody id="skl"></tbody></table></div></div>
 <div class="card"><h3>İşlem günlüğü</h3><div class="scr"><table><thead><tr><th>Saat</th><th>Dosya</th><th>Sayfa</th><th>Süre</th><th>Sonuç</th></tr></thead><tbody id="log"></tbody></table></div></div>
-<div class="card sm muted">Nasıl çalışır: Her dosya ayrı bir motorda okunur (motor sayısı işlemci çekirdeği ve belleğe göre ayarlanır). Belirli sürede bitmeyen dosya atlanır, kalanlarla devam edilir; tüm dosyalar bitince takılanlar 4 kat süre verilerek yeniden denenir. Her dosya bitince kaydedilir — sayfa kapanıp açılırsa kaldığı yerden devam eder. Taranmış (resim) PDF'lerde Türkçe OCR yapılır (ilk kullanımda OCR motoru internetten indirilir). EKG dosyaları (adında EKG/ECG geçen ya da cihaz çıktısı olanlar) ana koda PDF olarak bırakılır, çünkü önizleme için asıl dosya gerekir.</div>
+<div class="card sm muted">Nasıl çalışır: Her dosya ayrı bir motorda okunur (motor sayısı işlemci çekirdeği ve belleğe göre ayarlanır). Belirli sürede bitmeyen dosya atlanır, kalanlarla devam edilir; süresi yetmeyen dosyaya her yeni denemede bir önceki sürenin 2 katı verilir (en çok 60 dk). Her dosya bitince kaydedilir — sayfa kapanıp açılırsa kaldığı yerden devam eder. Taranmış (resim) PDF'lerde Türkçe OCR yapılır (ilk kullanımda OCR motoru internetten indirilir). EKG dosyaları (adında EKG/ECG geçen ya da cihaz çıktısı olanlar) ana koda PDF olarak bırakılır, çünkü önizleme için asıl dosya gerekir.</div>
 </main>
 <script>
 // =====================================================================
@@ -301,6 +301,41 @@ window.DEVIR_BEKLE=new Promise(res=>{let bc=null;try{bc=new BroadcastChannel('yb
   else if(m.to===ME&&m.t==='birakti'){eski.delete(m.id);if(!eski.size)fin()}};
  bc.postMessage({t:'merhaba',id:ME});
  setTimeout(()=>{if(!eski.size)fin()},1200);setTimeout(fin,150000)});
+</script>
+<script data-ybs="r109">
+// =====================================================================
+// r109 — ⏱ YBSURE: süresi yetmeyen dosyaya bir sonraki sefer İKİ KAT süre (kişinin 22.12 isteği)
+//  HERKÜL ve Ön İşleyici'de BİREBİR AYNI blok (değişirse iki dosyada birlikte değişmeli; ayrı olan yalnız kayıt anahtarı LS yb_sure_<ana|on>).
+//  • süresi dolan dosyanın verilen süresi (dosya adı|boyut|tarih ile) saklanır; sonraki deneme = önceki süre × 2, en çok UST (60 dk).
+//  • 60 dk verildiği hâlde bitmeyen dosya "okunamadı" olur; elle "yeniden dene" yine 60 dk verir. Okunan dosyanın kaydı silinir.
+//  • eski sürümde "zaman aşımı (N sn)" ile okunamadı denmiş dosyalar N sn'den devralınır ve yeniden sıraya girer.
+//  • suruyor(): süresi henüz dolmamış okuma varken bekçiler "ilerleme yok" deyip motorları / sayfayı yenilemez.
+// =====================================================================
+window.YBSURE=(()=>{
+ const kim=((document.querySelector('script[data-kim]')||{}).dataset||{}).kim||'on',LSK='yb_sure_'+kim,UST=60*60e3,EN_COK=4000;
+ let M=null;const AK=new Map();let no=0;
+ const yukle=()=>{if(M)return M;try{M=JSON.parse(localStorage.getItem(LSK)||'{}')||{}}catch(e){M={}}return M};
+ const yaz=()=>{try{const K=Object.keys(M);if(K.length>EN_COK)K.sort((a,b)=>(M[a].at||0)-(M[b].at||0)).slice(0,K.length-EN_COK).forEach(k=>delete M[k]);localStorage.setItem(LSK,JSON.stringify(M))}catch(e){}};
+ const an=f=>typeof f==='string'?f:(f.name||'')+'|'+f.size+'|'+(f.lastModified||0);
+ const yolAn=(yol,s)=>String(yol).split('/').pop()+'|'+s;
+ const onceki=f=>{const o=yukle()[an(f)];return o?+o.ms||0:0};
+ const sure=(f,taban)=>{const o=onceki(f);return o?Math.min(UST,o*2):taban};
+ // başka sekme de yazmış olabilir → yazmadan önce tazelenir
+ const taze=()=>{M=null;return yukle()};addEventListener('storage',e=>{if(!e.key||e.key===LSK)M=null});
+ const doldu=(f,ms)=>{const k=an(f);taze()[k]={ms:Math.min(UST,Math.max(Math.round(ms),onceki(k))),at:Date.now()};yaz()};
+ const bitti=f=>{const k=an(f);if(yukle()[k]){delete taze()[k];yaz()}};
+ const tukendi=f=>onceki(f)>=UST;
+ const asim=why=>{const m=/zaman aşımı \((\d+) sn\)/.exec(why||'');return m?+m[1]*1000:0};
+ // süre yetmediği için atlanan dosya yeniden denenebilir mi? (eski kayıttaki süre gerekirse devralınır)
+ const denenir=(yol,s,why)=>{const ms=asim(why);if(!ms)return false;const k=yolAn(yol,s);if(!onceki(k))doldu(k,ms);return !tukendi(k)};
+ // takılanlar listesi yüklenince: süre yetmediği için "okunamadı" denmiş olanlar yeniden sıraya alınır
+ const devral=SK=>{let n=0;for(const [yol,o] of Object.entries(SK||{}))if(o&&denenir(yol,o.s,o.why)&&o.final){o.final=false;n++}return n};
+ const basla=(f,ms)=>{const id=++no;AK.set(id,{k:an(f),t0:Date.now(),ms});return id};
+ const son=id=>AK.delete(id);
+ const suruyor=()=>{const t=Date.now();for(const a of AK.values())if(t<a.t0+a.ms+30e3)return true;return false};
+ const metin=ms=>ms>=60e3?(Math.round(ms/6e3)/10).toLocaleString('tr-TR')+' dk':Math.round(ms/1000)+' sn';
+ const sonraki=(yol,s)=>{const o=onceki(yolAn(yol,s));return o?metin(Math.min(UST,o*2)):''};
+ return{UST,sure,onceki,doldu,bitti,tukendi,asim,denenir,devral,basla,son,suruyor,sonraki,metin,aktif:()=>[...AK.values()]}})();
 </script>
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc=new URL('lib/pdfjs/pdf.worker.min.js',location.href).href;
@@ -629,7 +664,7 @@ async function openRoot0(h,ask){ROOT=h;$('#fname').innerHTML=`<b>${esc(h.name)}<
  $('#perm').style.display='none';OUT=await outOpen(ask);if(!OUT)return false;
  IDX={};try{const f=await (await OUT.getFileHandle('_index.json')).getFile();const j=JSON.parse(await f.text());if(!j.pool||j.pool===ROOT.name)IDX=j.files||{}}catch(e){}
  if(KAYIT){try{await odLoad()}catch(e){console.warn('eski çıktı',e)}setTimeout(()=>migrateBg().catch(e=>console.warn('taşıma',e)),1500)}
- SK=(await kvGet('sk:'+ROOT.name))||{};await strikeCheck();$('#go').disabled=false;$('#st').textContent=`Hazır. Daha önce hazırlanmış: ${Object.keys(IDX).length} dosya → ${KAYIT?'arşiv kayıt klasörü':'havuz/_ybhazir'}.`;renderSk();bagUi();shBeat();shUi();return true}
+ SK=(await kvGet('sk:'+ROOT.name))||{};{const n=YBSURE.devral(SK);if(n){await kvPut('sk:'+ROOT.name,SK);log('—',null,0,`⏱ süresi yetmediği için okunamamış ${n} dosya, önceki sürenin 2 katıyla yeniden denenecek`,'wa')}}await strikeCheck();$('#go').disabled=false;$('#st').textContent=`Hazır. Daha önce hazırlanmış: ${Object.keys(IDX).length} dosya → ${KAYIT?'arşiv kayıt klasörü':'havuz/_ybhazir'}.`;renderSk();bagUi();shBeat();shUi();return true}
 // arşiv kayıt klasörü: ana kodun kaydı + bu ön işleyicinin çıktısı
 async function openKayit(d,ask){KAYIT=d;$('#kname').innerHTML=d?`<b>${esc(d.name)}</b>`:'Seçilmedi';if(d&&ROOT)return openRoot(ROOT,ask);bagUi()}
 let MAIN=null;
@@ -650,7 +685,7 @@ $('#perm').onclick=async()=>{const ok=ROOT?await openRoot(ROOT,true):KAYIT&&awai
 async function walk(d,base,out){try{for await(const [n,ch] of d.entries()){try{if(ch.kind==='directory'){if(n===OUTDIR||n===KAYIT_AD||n===HAZIR_AD||n.startsWith('.'))continue;LASTP=Date.now();await walk(ch,base+n+'/',out)}else if(kaynakMi(base+n)){const f=await ch.getFile();out.push({f,rel:base+n,s:f.size+'|'+f.lastModified});LASTP=Date.now();if(out.length%100===0){const e=document.getElementById('st');if(e&&RUN&&/taranıyor/.test(e.textContent))e.textContent=`Klasör taranıyor… ${out.length} dosya bulundu`;await sleep(0)}}}catch(e){window._walkHata=(window._walkHata||0)+1;console.warn('okunamadı',base+n,e)}}}catch(e){window._walkHata=(window._walkHata||0)+1;console.warn('klasör okunamadı',base,e)}}
 
 // ===================== 🛡 BEKÇİ: A'dan Z'ye takılmama stratejisi =====================
-// 1) Her dosya ayrı motorda + süre sınırı; süre dolan atlanır, sonda 4 kat süreyle yeniden denenir (2. tur)
+// 1) Her dosya ayrı motorda + süre sınırı; süre dolan atlanır, her yeni denemede önceki sürenin 2 katı verilir (r109)
 // 2) İşlenen dosya "uçuşta" olarak kaydedilir: tarayıcı o dosyada çöker / kapanırsa açılışta ceza puanı alır,
 //    2 cezada karantinaya girer (yalnız "Takılanları yeniden dene" ile denenir) → aynı dosya tekrar kilitleyemez
 // 3) 5 dk hiç ilerleme yoksa tüm PDF / OCR motorları öldürülüp yeniden kurulur; 9 dk'da sayfa yenilenip kaldığı yerden sürer
@@ -663,9 +698,11 @@ async function strikeCheck(){if(!ROOT)return;const prev=(await kvGet('inf:'+ROOT
  for(const [rel,s] of prev){const o=SK[rel];const tries=(o&&o.s===s?o.tries||0:0)+1;SK[rel]={s,why:'tarayıcı bu dosyada kapandı / kilitlendi',tries,final:tries>=2,at:Date.now()};log(rel,null,0,tries>=2?'🛡 karantinaya alındı (2 kez kilitledi)':'🛡 önceki çalıştırmada kilitledi — sona bırakıldı',tries>=2?'er':'wa')}
  await kvPut('inf:'+ROOT.name+':'+WBASE,[]);await kvPut('sk:'+ROOT.name,SK)}
 async function rlOk(){const r=(await kvGet('rl'))||{t:[]};const now=Date.now();r.t=(r.t||[]).filter(t=>now-t<30*60e3);if(r.t.length>=6)return false;r.t.push(now);await kvPut('rl',r);return true}
-async function reqReload(why){if(RELOAD||!RUN)return;if(!await rlOk()){log('—',null,0,'🛡 30 dk içinde çok sık yenileme gerekti — otomatik yenileme durduruldu: '+why,'er');return}log('—',null,0,'🛡 '+why+' — sayfa tazelenecek, kaldığı yerden sürecek','wa');RELOAD=true}
-function killAll(){for(const [,c] of ENG){c.abort=true;try{c.task&&c.task.destroy()}catch(e){}if(c.w)killW(c.w)}PDFWP.splice(0).forEach(w=>{try{w.destroy()}catch(e){}});tessEnd()}
-setInterval(()=>{if(!RUN){WD1=0;MEMC=0;return}const now=Date.now();let last=LASTP;for(const [,c] of ENG)last=Math.max(last,c.tp||c.t0);const idle=now-last;
+async function reqReload(why){if(RELOAD||!RUN)return;if(!await rlOk()){log('—',null,0,'🛡 30 dk içinde çok sık yenileme gerekti — otomatik yenileme durduruldu: '+why,'er');return}log('—',null,0,'🛡 '+why+' — sayfa tazelenecek, kaldığı yerden sürecek','wa');RELOAD=true;RLT=Date.now()}
+let RLT=0;
+function killAll(){for(const [,c] of ENG){c.abort=true;c.kes&&c.kes();try{c.task&&c.task.destroy()}catch(e){}if(c.w)killW(c.w)}PDFWP.splice(0).forEach(w=>{try{w.destroy()}catch(e){}});tessEnd()}
+// r109: dosya kendisine tanınan süre içindeyse bu takılma sayılmaz; tazeleme beklerken uzun dosya en çok 5 dk beklenir (sonra kesilir, sonraki seferde sürer)
+setInterval(()=>{if(!RUN){WD1=0;MEMC=0;return}if(RELOAD&&ENG.size&&Date.now()-RLT>5*60e3){RLT=Date.now();killAll()}if(YBSURE.suruyor())LASTP=Date.now();const now=Date.now();let last=LASTP;for(const [,c] of ENG)last=Math.max(last,c.tp||c.t0);const idle=now-last;
  if(idle>9*60e3&&WD1){WD1=0;reqReload('9 dk ilerleme yok');if(RELOAD){killAll();setTimeout(()=>location.reload(),4000)}}
  else if(idle>5*60e3&&!WD1){WD1=now;killAll();log('—',null,0,'🛡 5 dk ilerleme yok — tüm motorlar yeniden başlatıldı','wa')}
  else if(idle<60e3)WD1=0;
@@ -704,18 +741,19 @@ function shUi(){const e=$('#shr');if(!e)return;const act=SHARE.peers.filter(p=>p
  $('#shon').onchange=ev=>{SHARE.on=ev.target.checked;try{localStorage.setItem('yb_share',SHARE.on?'1':'0')}catch(x){}shUi()}}
 setInterval(()=>{if(OUT)shBeat()},20000);
 // ---------- çalıştırıcı ----------
-const tmo=(f,pass)=>Math.min(pass===2?15*60e3:4*60e3,(45e3+15e3*f.size/1048576)*(pass===2?4:1));
+// r109: süresi yetmemiş dosyaya önceki sürenin 2 katı (YBSURE); ilk denemede boyuta göre 45 sn – 4 dk
+const tmo=(f,pass)=>YBSURE.sure(f,Math.min(pass===2?15*60e3:4*60e3,(45e3+15e3*f.size/1048576)*(pass===2?4:1)));
 let ENG=new Map(),T0=0,DONE=0,TOTALN=0;
 function ui(){const n=TOTALN||1;$('#pb').style.width=Math.round(100*DONE/n)+'%';$('#kO').textContent=STATS.ok;$('#kS').textContent=Object.keys(SK).length;
  const mins=(Date.now()-T0)/60000;const v=mins>0.05?DONE/mins:0;$('#kV').textContent=v?v.toFixed(1):'—';$('#kE').textContent=v&&TOTALN>DONE?Math.ceil((TOTALN-DONE)/v)+' dk':'—';
  $('#eng').innerHTML=[...ENG.entries()].map(([rel,c])=>`<div class="eng">⚙ ${esc(rel.split('/').pop())} <span class="muted">${Math.round((Date.now()-c.t0)/1000)} sn${c.msg?' · '+esc(c.msg):''}</span></div>`).join('')}
 let STATS={ok:0};
 function log(rel,np,ms,res,cls){const tr=document.createElement('tr');tr.innerHTML=`<td>${new Date().toTimeString().slice(0,8)}</td><td>${esc(rel)}</td><td>${np??''}</td><td>${ms!=null?(ms/1000).toFixed(1)+' sn':''}</td><td class="${cls}">${esc(res)}</td>`;const L=$('#log');L.prepend(tr);while(L.children.length>400)L.lastChild.remove()}
-function renderSk(){$('#skl').innerHTML=Object.entries(SK).map(([p,o])=>`<tr><td>${esc(p)}</td><td>${(+String(o.s).split('|')[0]/1048576).toFixed(1)}</td><td>${esc(o.why||'')}</td><td>${o.tries||1}</td><td>${o.final?'<span class="er">okunamadı</span>':'<span class="wa">bekliyor</span>'}</td></tr>`).join('')||'<tr><td colspan=5 class="muted">Yok</td></tr>';$('#kS').textContent=Object.keys(SK).length}
-async function processOne(x,pass){const ctl={t0:Date.now(),tp:Date.now(),abort:false,msg:''};ENG.set(x.rel,ctl);INF.set(x.rel,x.s);infSave();let r;
+function renderSk(){$('#skl').innerHTML=Object.entries(SK).map(([p,o])=>`<tr><td>${esc(p)}</td><td>${(+String(o.s).split('|')[0]/1048576).toFixed(1)}</td><td>${esc(o.why||'')}</td><td>${o.tries||1}</td><td>${o.final?'<span class="er">okunamadı</span>':`<span class="wa">bekliyor${YBSURE.sonraki(p,o.s)?' · sonraki süre '+YBSURE.sonraki(p,o.s):''}</span>`}</td></tr>`).join('')||'<tr><td colspan=5 class="muted">Yok</td></tr>';$('#kS').textContent=Object.keys(SK).length}
+async function processOne(x,pass){const T=tmo(x.f,pass),ctl={t0:Date.now(),tp:Date.now(),abort:false,msg:''},kes=new Promise(r=>{ctl.kes=()=>r({ok:false,why:'okuma yarıda kesildi (motorlar yenilendi)',kes:1})}),sid=YBSURE.basla(x.f,T);ENG.set(x.rel,ctl);INF.set(x.rel,x.s);infSave();let r;
  const p=okuKaynak(x.f,x.rel,ctl).then(v=>({ok:true,v}),e=>({ok:false,why:String(e&&e.message||e)}));
- const to=new Promise(res=>sleep(tmo(x.f,pass)).then(()=>res({ok:false,why:`zaman aşımı (${Math.round(tmo(x.f,pass)/1000)} sn)`,to:1})));
- r=await Promise.race([p,to]);if(r.to){ctl.abort=true;try{ctl.task&&ctl.task.destroy()}catch(e){}if(ctl.w)killW(ctl.w)}ENG.delete(x.rel);const ms=Date.now()-ctl.t0;
+ const to=new Promise(res=>sleep(T).then(()=>res({ok:false,why:`zaman aşımı (${Math.round(T/1000)} sn)`,to:1})));
+ r=await Promise.race([p,to,kes]);YBSURE.son(sid);if(r.to)YBSURE.doldu(x.f,T);else if(r.ok)YBSURE.bitti(x.f);else if(ctl.abort)r.kes=1;if(r.to){ctl.abort=true;try{ctl.task&&ctl.task.destroy()}catch(e){}if(ctl.w)killW(ctl.w)}ENG.delete(x.rel);const ms=Date.now()-ctl.t0;
  if(r.ok&&r.v.parts){const v=r.v,stem=outName(x.rel).replace(/\.ybj$/,'');const multi=[];let np=0;
   for(let k=0;k<v.parts.length;k++){const q=v.parts[k],out=stem+'__h'+(k+1)+'.ybj';await writeOut(out,{fmt:FMT,src:{rel:q.rel,name:q.name,size:q.size,lm:x.f.lastModified},kind:'txt',pat:{id:q.id,ad:q.ad,from:x.rel},np:q.np,ocr:0,at:Date.now(),ms,pages:pack(q.pages)});multi.push({out,id:q.id,ad:q.ad,name:q.name,size:q.size,np:q.np});np+=q.np;if(k%10===9)await sleep(0)}
   const old=IDX[x.rel];IDX[x.rel]={s:x.s,multi,n:multi.length,np,fmt:v.fmt,at:Date.now()};SHARE.own[x.rel]=IDX[x.rel];
@@ -726,7 +764,7 @@ async function processOne(x,pass){const ctl={t0:Date.now(),tp:Date.now(),abort:f
   else{const name=outName(x.rel);await writeOut(name,{fmt:FMT,src:{rel:x.rel,name:x.f.name,size:x.f.size,lm:x.f.lastModified},kind:turOf(x.rel),np:v.np,ocr:v.ocr,at:Date.now(),ms,...(v.xls?{jv:1,xls:v.xls}:{}),pages:pack(v.pages)});IDX[x.rel]={s:x.s,out:name,np:v.np,ocr:v.ocr,at:Date.now(),...(v.xls?{xl:1}:{})};SHARE.own[x.rel]=IDX[x.rel];
    log(x.rel,v.np,ms,v.xls?(v.np?`✓ Excel hazır (${v.np} sayfa · ${v.satir} satır)`:'Excel’de hasta kimliği sütunu yok — aktarılacak veri çıkmadı'):v.ocr?`✓ hazır (${v.ocr} sayfa OCR)`:'✓ hazır','ok')}
   delete SK[x.rel];STATS.ok++}
- else{const o=SK[x.rel];const tries=(o&&o.s===x.s?o.tries||0:0)+1;SK[x.rel]={s:x.s,why:r.why,tries,final:pass===2,at:Date.now()};log(x.rel,null,ms,(pass===2?'okunamadı: ':'atlandı (sonra yeniden denenecek): ')+r.why,pass===2?'er':'wa')}
+ else{const o=SK[x.rel];const tries=(o&&o.s===x.s?o.tries||0:0)+1;const bit=pass===2&&!(r.to&&!YBSURE.tukendi(x.f))&&!(r.kes&&tries<8);SK[x.rel]={s:x.s,why:r.why,tries,final:bit,at:Date.now()};log(x.rel,null,ms,(bit?'okunamadı: ':'atlandı (sonra yeniden denenecek): ')+r.why+(r.to&&!bit?` — sonraki denemede ${YBSURE.sonraki(x.rel,x.s)} verilecek`:''),bit?'er':'wa')}
  if(IDX[x.rel]&&x.h)IDX[x.rel].h=x.h;INF.delete(x.rel);infSave();DONE++;LASTP=Date.now();SINCE++}
 async function run(retryAll){if(window.DEVR)return;if(window.ON_ARA&&window.ON_ARA())return;await window.DEVIR_BEKLE;if(window.DEVR||RUN||!ROOT)return;WANTRUN=false;if(!await openRoot(ROOT,true)){WANTRUN=true;if(window._openErr)return;$('#st').innerHTML='<span class="wa">🔓 Bir klasör onayı daha gerekiyor</span> — açılan pencerede <b>“erişime izin ver ve başlat”</b> düğmesine basın (ya da ▶ Çalıştır\'a bir kez daha basın); onay verilince işlem kendiliğinden başlar.';$('#perm').style.display='';return}if(!(SHARE&&SHARE.on)&&window.devirDosya){try{await devirDosya(OUT,t=>{$('#st').innerHTML=t})}catch(e){}if(window.DEVR||RUN)return}RUN=true;await kvPut('run:'+ROOT.name,{at:Date.now(),retry:!!retryAll,done:false});STOP=false;STATS={ok:0};$('#go').style.display='none';$('#stop').style.display='';$('#stop').disabled=false;$('#stop').textContent='⏸ Durdur';
  const tick=setInterval(ui,1000);try{window._walkHata=0;try{await kvPut('run:'+ROOT.name,{at:Date.now(),retry:!!retryAll,done:false,basla:Date.now()})}catch(e){}$('#st').textContent='Klasör taranıyor…';const all=[];await walk(ROOT,'',all);$('#kT').textContent=all.length;
@@ -1283,8 +1321,8 @@ async function readPack(f){const R=await YBJSON.scan(f,async o=>{dbAdd(o)});if(R
 const vtAdd=o=>{dbAdd(o);try{window.YBVT&&YBVT.kim()==='on'&&YBVT.yaz(o)}catch(e){}};
 async function one(f,pass,rel){const ctl={t0:Date.now(),tp:Date.now(),abort:false,msg:''};
  const p=okuKaynak(f,rel,ctl).then(v=>({ok:true,v}),e=>({ok:false,why:String(e&&e.message||e)}));
- const T=tmo(f,pass);let tid;const to=new Promise(res=>{tid=setTimeout(()=>res({ok:false,why:`zaman aşımı (${Math.round(T/1000)} sn)`,to:1}),T)});
- const r=await Promise.race([p,to]);clearTimeout(tid);if(r.to||HZ.stop){ctl.abort=true;try{ctl.task&&ctl.task.destroy()}catch(e){}if(ctl.w)killW(ctl.w)}
+ const T=tmo(f,pass),sid=YBSURE.basla(f,T);let tid;const to=new Promise(res=>{tid=setTimeout(()=>res({ok:false,why:`zaman aşımı (${Math.round(T/1000)} sn)`,to:1}),T)});
+ const r=await Promise.race([p,to]);clearTimeout(tid);YBSURE.son(sid);if(r.to)YBSURE.doldu(f,T);else if(r.ok)YBSURE.bitti(f);if(r.to||HZ.stop){ctl.abort=true;try{ctl.task&&ctl.task.destroy()}catch(e){}if(ctl.w)killW(ctl.w)}
  const ms=Date.now()-ctl.t0,lm=f.lastModified,ss=sigOf(f),at=Date.now();
  if(!r.ok){if(/password|şifre/i.test(r.why))r.why=XLRE.test(rel)?'şifreli Excel':'şifreli PDF';else if(!XLRE.test(rel)&&/Invalid PDF|corrupt|bozuk|XRef/i.test(r.why))r.why='bozuk PDF';return r}
  const v=r.v;dbDropFrom(rel);
@@ -1365,13 +1403,13 @@ async function hfGo(auto,sifirla){if(window.DEVR)return;if(auto&&window.ON_ARA&&
   st('🔎 PDF havuzu taranıyor…');const all=[];const top=HF.pool.name+'/';let inside=null;try{inside=HF.out}catch(e){}await hfWalk(HF.pool,top,all,inside);
   all.sort((a,b)=>a.rel.localeCompare(b.rel,'tr',{numeric:true}));const re=$('#hfre').checked;let same=0,skOld=0;
   const retry=[];let eskiYapi=0;const todo=all.filter(x=>{const s=DB.SS.get(x.rel);if(s&&s.ss===x.ss){if((s.jv||0)>=JV_MIN){same++;return false}eskiYapi++;return true}if(DB.ekg[x.rel]&&DB.ekg[x.rel].ss===x.ss){same++;return false}const a=DB.atl[x.rel];
-   if(a&&a.ss===x.ss){const t=a.tries||1;if(re||(t<RETRY_MAX&&Date.now()-(a.at||0)>RETRY_WAIT*t))retry.push(x);else skOld++;return false}return true});
+   if(a&&a.ss===x.ss){const t=a.tries||1;if(re||YBSURE.denenir(x.rel,x.ss,a.why)||(!YBSURE.asim(a.why)&&t<RETRY_MAX&&Date.now()-(a.at||0)>RETRY_WAIT*t))retry.push(x);else skOld++;return false}return true});
   let tAtl=0;if(window.tekrarAcik&&tekrarAcik()&&todo.length){const r=await tekrarSuz(todo,{all,done:x=>{const s=DB.SS.get(x.rel);return!!((s&&s.ss===x.ss)||(DB.ekg[x.rel]&&DB.ekg[x.rel].ss===x.ss))},st:t=>st(esc(t))});tAtl=r.atl;todo.splice(0,todo.length,...r.keep)}
   HZ.total=todo.length+retry.length;bar();
   const extra={havuz:HF.pool.name};
   if(eskiYapi)dg('işlem',`🧬 JSON yapısı değişmiş: ${eskiYapi} dosyanın eski yapıdaki kaydı yeniden okunacak`);
   await runSrc(todo,()=>saveDir(HF.out,extra),0,2*60e3);
-  // önceden atlananlar: bekleme süresi dolduysa 4 kat süreyle kendiliğinden yeniden denenir (en çok RETRY_MAX kez)
+  // önceden atlananlar: süresi yetmeyenler her sefer önceki sürenin 2 katıyla (r109, en çok 60 dk); öbürleri bekleme süresi dolunca (en çok RETRY_MAX kez)
   if(retry.length&&!HZ.stop){st(`🔁 Önceden atlanan ${retry.length} dosya yeniden deneniyor…`);await runSrc(retry,()=>saveDir(HF.out,extra),2,2*60e3)}
   // 3) son hâli yaz, eski JSON'ları arşive taşı
   st('💾 herkul_veri.json yazılıyor…');const np=await saveDir(HF.out,extra);const keep=new Set(Array.from({length:np},(_,i)=>outName(i)));
@@ -2643,8 +2681,8 @@ YBVT.kur({kim:'on',esAd:'HERKÜL',
  // tek dosyayı oku → standart kayıt(lar) (klasör modundaki okuyucunun aynısı; uzun süre sınırı)
  async function oku(f,rel){const ctl={t0:Date.now(),tp:Date.now(),abort:false,msg:''};
   const p=okuKaynak(f,rel,ctl).then(v=>({ok:true,v}),e=>({ok:false,why:String(e&&e.message||e)}));
-  const T=tmo(f,2);let tid;const to=new Promise(res=>{tid=setTimeout(()=>res({ok:false,why:`zaman aşımı (${Math.round(T/1000)} sn)`,to:1}),T)});
-  const r=await Promise.race([p,to]);clearTimeout(tid);if(r.to){ctl.abort=true;try{ctl.task&&ctl.task.destroy()}catch(e){}try{ctl.w&&killW(ctl.w)}catch(e){}}
+  const T=tmo(f,2),sid=YBSURE.basla(f,T);let tid;const to=new Promise(res=>{tid=setTimeout(()=>res({ok:false,why:`zaman aşımı (${Math.round(T/1000)} sn)`,to:1}),T)});
+  const r=await Promise.race([p,to]);clearTimeout(tid);YBSURE.son(sid);if(r.to)YBSURE.doldu(f,T);else if(r.ok)YBSURE.bitti(f);if(r.to){ctl.abort=true;try{ctl.task&&ctl.task.destroy()}catch(e){}try{ctl.w&&killW(ctl.w)}catch(e){}}
   if(!r.ok)return{recs:[],why:/password|şifre/i.test(r.why)?(XLRE.test(rel)?'şifreli Excel':'şifreli PDF'):/Invalid PDF|corrupt|XRef/i.test(r.why)?'bozuk PDF':r.why};
   const v=r.v,lm=f.lastModified,ss=f.size+'|'+lm,at=Date.now(),ms=at-ctl.t0;
   if(v.parts)return{recs:v.parts.map(q=>({fmt:'ybj1',src:{rel:q.rel,name:q.name,size:q.size,lm,from:rel,ss},kind:'txt',jv:1,pat:{id:q.id,ad:q.ad,from:rel},np:q.np,ocr:0,at,ms,pages:pack(q.pages)}))};
