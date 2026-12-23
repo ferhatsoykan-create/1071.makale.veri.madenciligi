@@ -261,7 +261,7 @@ window.YBNOBET={get kim(){return N.kim},get id(){return N.id},yenile:(neden,elle
  <div class="row" style="margin-top:10px"><button class="btn g" id="hzf">📄 Dosya seç</button><button class="btn g" id="hzd">📁 Klasör seç</button>
   <button class="btn r" id="hzstop" style="display:none">⏹ Durdur ve kaydet</button><label class="sm"><input type="checkbox" id="hzocr" checked> Taranmış sayfalarda OCR</label>
   <span class="sp" style="flex:1"></span><a id="hzdl" class="btn g" style="display:none;text-decoration:none">⬇ JSON'u yeniden indir</a></div>
- <input type="file" id="hzfi" multiple accept=".pdf,.txt,.xlsx,.xls,.xlsm,.csv,.tsv,.json,.ybj,application/pdf,text/plain,application/json" hidden><input type="file" id="hzdi" webkitdirectory multiple hidden>
+ <input type="file" id="hzfi" multiple accept=".pdf,.txt,.xlsx,.xls,.xlsm,.ods,.csv,.tsv,.json,.ybj,application/pdf,text/plain,application/json" hidden><input type="file" id="hzdi" webkitdirectory multiple hidden>
  <div class="bar"><i id="hzpb"></i></div><div id="hzst" class="sm">Hazır. HERKÜL'de <b>İçe Aktar</b>'a JSON'u sürükleyin (ya da sayfanın herhangi bir yerine bırakın) — PDF yeniden okunmaz.</div>
  <div id="hzsk" class="sm" style="margin-top:6px"></div>
 </div>
@@ -269,7 +269,7 @@ window.YBNOBET={get kim(){return N.kim},get id(){return N.id},yenile:(neden,elle
  <div class="row"><button class="btn" id="pick">📁 Havuz klasörünü seç</button><span id="fname" class="muted">Seçilmedi</span><span class="sp" style="flex:1"></span><button class="btn g" id="perm" style="display:none">🔓 Erişimi yenile</button></div>
  <div class="row" style="margin-top:8px"><button class="btn" id="pickk" style="background:#0e7490;border-color:#0e7490">🗄 Arşiv kayıt klasörünü seç</button><span id="kname" class="muted">Seçilmedi</span></div>
  <div id="bag" class="sm" style="margin-top:8px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:9px;padding:8px 10px"></div>
- <div class="sm muted" style="margin-top:6px"><b>Nereden → nereye:</b> Havuz klasöründeki (alt klasörler dahil) tüm <b>.pdf</b>, <b>.txt</b> ve <b>Excel</b> (.xlsx, .xls, .csv) dosyaları okunur — kaynak dosyalara dokunulmaz. Hazır veriler <b>arşiv kayıt klasörü › YB_Otomasyon_Kayit › _hazir</b> içine yazılır; YB Hasta Otomasyon aynı arşiv klasörünü kullandığı için havuzu tararken bunları alır ve PDF'leri yeniden okumaz. Ana kodun zaten içe aldığı dosyalar (arşivdeki tarama kayıtlarından anlaşılır) hiç işlenmez. Arşiv klasörü seçilmezse hazır veriler eskisi gibi havuzun içindeki <b>_ybhazir</b> klasörüne yazılır. İki kod aynı tarayıcıda açıksa birinde seçilen klasörler diğerine de geçer.<br>📄 <b>TXT raporları:</b> tekli ve çok hastalı raporlar otomatik tanınır; her hasta ayrı hazır veri olarak yazılır.<br>📊 <b>Excel:</b> Hasta No / Protokol / Ad Soyad / Olgu kodu sütunu olan her sayfa okunur; HERKÜL sütunları (laboratuvar, skor, tanı, yatış…) hastalara kendiliğinden işler. TC kimlik sütunu aktarılmaz. Güncellenen Excel yeniden okunur.</div></div>
+ <div class="sm muted" style="margin-top:6px"><b>Nereden → nereye:</b> Havuz klasöründeki (alt klasörler dahil) tüm <b>.pdf</b>, <b>.txt</b> ve <b>Excel</b> (.xlsx, .xls, .ods, .csv) dosyaları okunur — kaynak dosyalara dokunulmaz. Hazır veriler <b>arşiv kayıt klasörü › YB_Otomasyon_Kayit › _hazir</b> içine yazılır; YB Hasta Otomasyon aynı arşiv klasörünü kullandığı için havuzu tararken bunları alır ve PDF'leri yeniden okumaz. Ana kodun zaten içe aldığı dosyalar (arşivdeki tarama kayıtlarından anlaşılır) hiç işlenmez. Arşiv klasörü seçilmezse hazır veriler eskisi gibi havuzun içindeki <b>_ybhazir</b> klasörüne yazılır. İki kod aynı tarayıcıda açıksa birinde seçilen klasörler diğerine de geçer.<br>📄 <b>TXT raporları:</b> tekli ve çok hastalı raporlar otomatik tanınır; her hasta ayrı hazır veri olarak yazılır.<br>📊 <b>Excel:</b> Hasta No / Protokol / Ad Soyad / Olgu kodu sütunu olan her sayfa okunur; HERKÜL sütunları (laboratuvar, skor, tanı, yatış…) hastalara kendiliğinden işler. TC kimlik sütunu aktarılmaz. Güncellenen Excel yeniden okunur.</div></div>
 <div class="card"><h3>2) Çalıştır</h3>
  <div class="row"><button class="btn" id="go">▶ Çalıştır</button><button class="btn r" id="stop" style="display:none">⏸ Durdur</button>
   <label class="sm">Motor <select id="k"></select></label><label class="sm"><input type="checkbox" id="ocr" checked> Taranmış sayfalarda OCR</label>
@@ -484,7 +484,7 @@ async function readTxtMulti(f,rel){const T=(await txtDecode(f)).replace(/\r\n?/g
   const pages=txtToPages(r.text);return{id,ad:r.ad?r.ad.toLocaleUpperCase('tr'):'',name,rel:base+'/'+name,size:new Blob([r.text]).size,pages,np:pages.length,num:!!r.no}});
  return parts.length?{parts,fmt:R[0].fmt}:null}
 // =====================================================================
-// r106 — 📊 EXCEL OKUYUCU (.xlsx / .xlsm / .xls / HTML-XML tabanlı .xls / .csv / .tsv)
+// r106 — 📊 EXCEL OKUYUCU (.xlsx / .xlsm / .xls / .ods (r110) / HTML-XML tabanlı .xls / .csv / .tsv)
 //  Kişinin isteği (22.12): Ön İşleyici Excel dosyalarını da tarasın.
 //  • Dosya ayrı bir işçide (Web Worker) okunur → büyük tabloda da sayfa donmaz; süre dolarsa / durdurulursa işçi kapatılır.
 //  • Kayıt: {"fmt":"ybj1","kind":"excel",...,"xls":[{name,rows:[[hücre metni…]…]}…],"pages":[]} — sütunları hastaya HERKÜL'ün
@@ -493,7 +493,7 @@ async function readTxtMulti(f,rel){const T=(await txtDecode(f)).replace(/\r\n?/g
 //    sayfaların yalnız adı kalır (HERKÜL kendi ürettiği çıktıları sayfa adından tanır). TC kimlik sütununun değerleri aktarılmaz.
 //  XLKIM ve başlık arama kuralı HERKÜL'deki XLID / xlPlan ile aynı tutulmalı.
 // =====================================================================
-const XLRE=/\.(xlsx?|xlsm|csv|tsv)$/i;
+const XLRE=/\.(xlsx?|xlsm|ods|csv|tsv)$/i;
 // taranacak Excel mi: Excel'in geçici (~$…) ve "_" ile başlayan dosyaları ile HERKÜL'ün _excel / _ortak çıktı klasörleri dışarıda
 const xlMi=p=>XLRE.test(p)&&!/(^|\/)[_~][^\/]*$/.test(p)&&!/(^|\/)(_excel|_ortak|_ortak_vt|_to_delete)\//i.test(p);
 const kaynakMi=p=>/\.(pdf|txt)$/i.test(p)||xlMi(p);
@@ -512,12 +512,27 @@ function xlIsci(){
  function* oge(x,ad){const re=new RegExp('<((?:[\\w.-]+:)?'+ad+')((?:\\s[^>]*?)?)(\\/)?>','g');let m;while((m=re.exec(x))){if(m[3]){yield[m[2],''];continue}const k='</'+m[1]+'>',j=x.indexOf(k,re.lastIndex);if(j<0){yield[m[2],x.slice(re.lastIndex)];return}yield[m[2],x.slice(re.lastIndex,j)];re.lastIndex=j+k.length}}
  const metin=x=>{let s='';for(const [,t] of oge(x.replace(/<((?:[\w.-]+:)?rPh)\b[\s\S]*?<\/\1>/g,''),'t'))s+=ent(t);return s.replace(/_x000D_/g,'')};
  const sayi=v=>/^-?\d+$/.test(v)&&v.length<=15?v:/^-?[\d.]+(e[+-]?\d+)?$/i.test(v)&&(v.length>15||/e/i.test(v))?String(+(+v).toPrecision(15)):v;
+// r110: .ods (LibreOffice / OpenOffice) → [{name,rows}]. HERKÜL ve Ön İşleyici'de birebir aynı tutulmalı (dışarıdaki hiçbir değişkeni kullanmaz)
+function odsSayfalar(x){
+ const ent=s=>s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi,(m,h,d,n)=>h?String.fromCodePoint(parseInt(h,16)):d?String.fromCodePoint(+d):({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"})[n.toLowerCase()]);
+ const att=(t,k)=>{const m=t.match(new RegExp('\\s'+k+'\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')'));return m?ent(m[1]??m[2]):''};
+ const yazi=t=>[...t.replace(/<office:annotation\b[\s\S]*?<\/office:annotation>/g,'').matchAll(/<text:p\b[^>]*?(?:\/>|>([\s\S]*?)<\/text:p>)/g)].map(m=>ent((m[1]||'').replace(/<text:(?:s|tab|line-break)\b[^>]*>/g,' ').replace(/<[^>]+>/g,''))).join('\n').trim();
+ const deger=(a,t)=>{const v=att(a,'office:value-type');if(v==='date'){const z=att(a,'office:date-value'),q=Date.parse(z.length>10?z.slice(0,19)+'Z':z);/* 17:28:59.99 → 17:29 */if(!isNaN(q)){const m=new Date(q+1000).toISOString();return m.slice(8,10)+'.'+m.slice(5,7)+'.'+m.slice(0,4)+(m.slice(11,16)!=='00:00'?' '+m.slice(11,16):'')}}
+  if(v==='time'){const m=att(a,'office:time-value').match(/^PT(\d+)H(\d+)M/);if(m)return m[1].padStart(2,'0')+':'+m[2].padStart(2,'0')}
+  if(v==='float'||v==='percentage'||v==='currency'){const s=att(a,'office:value');if(s!=='')return s}return yazi(t)};
+ const out=[];for(const T of x.matchAll(/<table:table(?=[\s>])([^>]*)>([\s\S]*?)<\/table:table>/g)){const rows=[];let bos=0;
+  for(const R of T[2].matchAll(/<table:table-row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/table:table-row>)/g)){const a=[];let c=0,dolu=false;const rn=+att(R[1],'table:number-rows-repeated')||1;
+   for(const H of (R[2]||'').matchAll(/<table:(?:covered-)?table-cell\b([^>]*?)(?:\/>|>([\s\S]*?)<\/table:(?:covered-)?table-cell>)/g)){const n=+att(H[1],'table:number-columns-repeated')||1,v=deger(H[1],H[2]||'');if(v!==''){dolu=true;for(let i=0;i<Math.min(n,1000);i++)a[c+i]=v}c+=n;if(c>16384)break}
+   if(!dolu){bos+=rn;continue}for(let i=Math.min(bos,50);i>0;i--)rows.push([]);bos=0;for(let i=0;i<Math.min(rn,10000);i++)rows.push(a.slice())}
+  out.push({name:att(T[1],'table:name'),rows})}
+ if(!out.length)throw new Error('.ods içinde çalışma sayfası bulunamadı (şifreli olabilir)');return out}
  async function xlsxOku(buf){const u8=new Uint8Array(buf),dv=new DataView(buf),td=new TextDecoder();
   let e=u8.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('bozuk Excel (dosya yarım kopyalanmış olabilir)');
   const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const F={};
   for(let i=0;i<n;i++){const nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true);F[td.decode(u8.subarray(p+46,p+46+nl)).replace(/\\/g,'/')]={m:dv.getUint16(p+10,true),cs:dv.getUint32(p+20,true),us:dv.getUint32(p+24,true),lo:dv.getUint32(p+42,true)};p+=46+nl+xl+cl}
   const get=async nm=>{const f=F[nm];if(!f)return null;if(f.us>MAXU)throw new Error('Excel çok büyük — tabloyu bölüp yeniden deneyin');const st=f.lo+30+dv.getUint16(f.lo+26,true)+dv.getUint16(f.lo+28,true),d=u8.subarray(st,st+f.cs);
    if(f.m===0)return td.decode(d);return await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()};
+  if(F['content.xml']&&!F['xl/workbook.xml'])return odsSayfalar(await get('content.xml'));
   const wb=await get('xl/workbook.xml'),rel=await get('xl/_rels/workbook.xml.rels'),R={};
   if(rel)for(const [a] of oge(rel,'Relationship'))R[att(a,'Id')]=att(a,'Target')||'';
   let L=[],d1904=0;if(wb){for(const [a] of oge(wb,'workbookPr'))if(/^(1|true)$/.test(att(a,'date1904')||''))d1904=1462;
@@ -1507,7 +1522,7 @@ d.onclick=()=>$('#hzfi').click();
 d.ondragover=e=>{e.preventDefault();d.style.background='#ccfbf1'};d.ondragleave=()=>{d.style.background='#f0fdfa'};
 d.ondrop=async e=>{e.preventDefault();e.stopPropagation();d.style.background='#f0fdfa';go(await dropList(e))};
 $('#hzf').onclick=()=>$('#hzfi').click();$('#hzd').onclick=()=>$('#hzdi').click();
-$('#hzfi').accept='.pdf,.txt,.xlsx,.xls,.xlsm,.csv,.tsv,.json,application/pdf,text/plain,application/json';
+$('#hzfi').accept='.pdf,.txt,.xlsx,.xls,.xlsm,.ods,.csv,.tsv,.json,application/pdf,text/plain,application/json';
 $('#hzfi').onchange=e=>{const f=[...e.target.files];e.target.value='';go(f)};
 $('#hzdi').onchange=e=>{const f=[...e.target.files].filter(x=>!/(^|\/)(_ybhazir|_hazir|YB_Otomasyon_Kayit|_birlestirildi)\//.test(x.webkitRelativePath));e.target.value='';go(f)};
 $('#hzstop').onclick=()=>{HZ.stop=true;try{localStorage.removeItem(HF_YARIM)}catch(e){}st('⏹ Durduruluyor — biten dosyalar kaydedilecek…')};
